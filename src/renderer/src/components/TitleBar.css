@@ -1,0 +1,57 @@
+.titlebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 36px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.titlebar-drag {
+  flex: 1;
+  height: 100%;
+  -webkit-app-region: drag;
+  pointer-events: auto;
+}
+
+.titlebar-drag--mac {
+  margin-left: 84px;
+}
+
+.titlebar-win-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 12px;
+  -webkit-app-region: no-drag;
+  pointer-events: auto;
+}
+
+.titlebar-win-btn {
+  width: 32px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+  transition:
+    background-color var(--dur-lift) var(--ease-calm),
+    color var(--dur-lift) var(--ease-calm);
+}
+
+.titlebar-win-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text-primary);
+}
+
+.titlebar-win-btn--close:hover {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}

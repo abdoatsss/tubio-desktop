@@ -1,0 +1,339 @@
+import type { MusicItem, PlaylistSummary, VideoCardItem } from './types'
+
+export interface RawTextLike {
+  toString?: () => string
+  text?: string
+  simpleText?: string
+  runs?: Array<{ text?: string }>
+}
+
+export interface RawThumbnailLike {
+  url?: string
+  width?: number
+  height?: number
+}
+
+export interface RawFeedNode {
+  type?: string
+  video_id?: string
+  id?: string
+  content_id?: string
+  content_type?: string
+  title?: RawTextLike
+  description_snippet?: RawTextLike
+  author?: {
+    id?: string
+    name?: string
+  }
+  published?: RawTextLike
+  thumbnails?: RawThumbnailLike[]
+  content_image?: {
+    image?: RawThumbnailLike[]
+  }
+  endpoint?: {
+    payload?: {
+      browseId?: string
+      videoId?: string
+    }
+  }
+  metadata?: {
+    title?: RawTextLike
+    metadata?: {
+      metadata_rows?: Array<{
+        metadata_parts?: Array<{
+          text?: RawTextLike
+        }>
+      }>
+    } | null
+  } | null
+}
+
+export interface RawTvTileRenderer {
+  contentId?: string
+  contentType?: string
+  header?: {
+    tileHeaderRenderer?: {
+      thumbnail?: {
+        thumbnails?: RawThumbnailLike[]
+      }
+    }
+  }
+  metadata?: {
+    tileMetadataRenderer?: {
+      title?: RawTextLike
+      lines?: Array<{
+        lineRenderer?: {
+          items?: Array<{
+            lineItemRenderer?: {
+              text?: RawTextLike
+            }
+          }>
+        }
+      }>
+    }
+  }
+  onSelectCommand?: {
+    watchEndpoint?: {
+      videoId?: string
+    }
+  }
+}
+
+export function extractText(value: RawTextLike | string | null | undefined): string {
+  if (!value) return ''
+  if (typeof value === 'string') return value.trim()
+  if (typeof value.text === 'string' && value.text.trim()) return value.text.trim()
+  if (typeof value.simpleText === 'string' && value.simpleText.trim()) return value.simpleText.trim()
+  if (Array.isArray(value.runs)) {
+    const joined = value.runs
+      .map((run) => run.text ?? '')
+      .join('')
+      .trim()
+    if (joined) return joined
+  }
+  if (typeof value.toString === 'function') {
+    const str = value.toString()
+    if (str && str !== '[object Object]') return str.trim()
+  }
+  return ''
+}
+
+export function pickBestThumbnailUrl(thumbnails: RawThumbnailLike[] | undefined): string | null {
+  if (!thumbnails || thumbnails.length === 0) return null
+  const valid = thumbnails.filter((t) => typeof t.url === 'string' && t.url.length > 0)
+  if (valid.length === 0) return null
+  const sorted = [...valid].sort((a, b) => (b.width ?? 0) - (a.width ?? 0))
+  const raw = sorted[0]?.url
+  if (!raw) return null
+  if (raw.startsWith('//')) return `https:${raw}`
+  return raw
+}
+
+export function buildHeroThumbnailUrl(videoId: string, fallbackUrl: string): string {
+  if (/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+    return `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`
+  }
+  return fallbackUrl
+}
+
+/**
+ * Normalizes a parsed youtubei.js feed node into a plain video card.
+ * Intentionally omits view counts, badges, and duration chips per Tubio design rules.
+ */
+export function mapFeedNodeToCard(node: RawFeedNode): VideoCardItem | null {
+  if (node.type === 'ShortsLockupView' || node.type === 'ReelItem') {
+    return null
+  }
+  if (node.type === 'LockupView' && node.content_type && node.content_type !== 'VIDEO') {
+    return null
+  }
+
+  const videoId = node.video_id || node.content_id || node.id
+  if (!videoId) return null
+
+  if (node.type === 'LockupView') {
+    const title = extractText(node.metadata?.title)
+    const rows = node.metadata?.metadata?.metadata_rows ?? []
+    const channelName = extractText(rows[0]?.metadata_parts?.[0]?.text) || 'YouTube'
+    const publishedText = extractAgeFromMetadataRows(rows)
+    const thumbnailUrl =
+      pickBestThumbnailUrl(node.content_image?.image) ??
+      `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+
+    if (!title) return null
+    return {
+      id: videoId,
+      title,
+      channelName,
+      channelId: null,
+      publishedText,
+      thumbnailUrl,
+      heroThumbnailUrl: buildHeroThumbnailUrl(videoId, thumbnailUrl),
+      description: null
+    }
+  }
+
+  const title = extractText(node.title)
+  if (!title) return null
+  const channelName = node.author?.name?.trim() || 'YouTube'
+  const publishedText = extractText(node.published) || null
+  const thumbnailUrl =
+    pickBestThumbnailUrl(node.thumbnails) ?? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+
+  return {
+    id: videoId,
+    title,
+    channelName,
+    channelId: node.author?.id ?? null,
+    publishedText,
+    thumbnailUrl,
+    heroThumbnailUrl: buildHeroThumbnailUrl(videoId, thumbnailUrl),
+    description: extractText(node.description_snippet) || null
+  }
+}
+
+function extractAgeFromMetadataRows(
+  rows: Array<{ metadata_parts?: Array<{ text?: RawTextLike }> }>
+): string | null {
+  for (const row of rows.slice(1)) {
+    for (const part of row.metadata_parts ?? []) {
+      const text = extractText(part.text)
+      if (!text) continue
+      if (/\bviews?\b|\bAufrufe\b/i.test(text)) continue
+      if (/\bago\b|\bvor\b|streamed|premiered/i.test(text)) {
+        return text
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Maps a YouTube TV `tileRenderer` node (used in fallback topic shelves) to a plain video card.
+ * Filters out non-video playlist/mix cards whose artwork isn't 16:9 video frames.
+ */
+export function mapTvTileToCard(tile: RawTvTileRenderer): VideoCardItem | null {
+  if (tile.contentType && tile.contentType === 'TILE_CONTENT_TYPE_PLAYLIST') {
+    return null
+  }
+  const videoId = tile.onSelectCommand?.watchEndpoint?.videoId || tile.contentId
+  if (!videoId || videoId.startsWith('PL') || videoId.startsWith('VL')) return null
+
+  const meta = tile.metadata?.tileMetadataRenderer
+  const title = extractText(meta?.title)
+  if (!title) return null
+
+  const lineTexts = (meta?.lines ?? [])
+    .map((line) =>
+      (line.lineRenderer?.items ?? [])
+        .map((item) => extractText(item.lineItemRenderer?.text))
+        .filter((s) => s.length > 0 && !/^\d[\d.,KMB\s]*views?$/i.test(s))
+    )
+    .filter((parts) => parts.length > 0)
+
+  const channelName = lineTexts[0]?.[0] ?? 'YouTube'
+  let publishedText: string | null = null
+  for (const parts of lineTexts.slice(1)) {
+    const candidate = parts.find((p) => /\bago\b|\bvor\b|\d+[hdwmy]\b/i.test(p))
+    if (candidate) {
+      publishedText = candidate
+      break
+    }
+  }
+
+  const thumbnailUrl =
+    pickBestThumbnailUrl(tile.header?.tileHeaderRenderer?.thumbnail?.thumbnails) ??
+    `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+
+  return {
+    id: videoId,
+    title,
+    channelName,
+    channelId: null,
+    publishedText,
+    thumbnailUrl,
+    heroThumbnailUrl: buildHeroThumbnailUrl(videoId, thumbnailUrl),
+    description: null
+  }
+}
+
+export interface RawMusicNode {
+  type?: string
+  id?: string
+  video_id?: string
+  title?: RawTextLike | string
+  subtitle?: RawTextLike | string
+  authors?: Array<{ name?: string }>
+  artists?: Array<{ name?: string }>
+  thumbnails?: RawThumbnailLike[]
+  thumbnail?: RawThumbnailLike[] | { contents?: RawThumbnailLike[] }
+  item_type?: string
+  duration?: { seconds?: number }
+  endpoint?: {
+    payload?: {
+      videoId?: string
+      browseId?: string
+      playlistId?: string
+    }
+  }
+}
+
+export function mapMusicNodeToItem(node: RawMusicNode): MusicItem | null {
+  const title = extractText(node.title)
+  if (!title) return null
+
+  const thumbs = Array.isArray(node.thumbnails)
+    ? node.thumbnails
+    : Array.isArray(node.thumbnail)
+      ? node.thumbnail
+      : node.thumbnail?.contents
+  const thumbnailUrl = pickBestThumbnailUrl(thumbs) ?? ''
+
+  const artistNames = (node.artists ?? node.authors ?? [])
+    .map((a) => a.name?.trim())
+    .filter((n): n is string => Boolean(n))
+  const subtitle = extractText(node.subtitle) || artistNames.join(', ') || 'YouTube Music'
+  const artistName = artistNames[0] || subtitle.split('•')[0]?.trim() || 'YouTube Music'
+
+  const browseId = node.endpoint?.payload?.browseId
+  const videoId = node.video_id || node.endpoint?.payload?.videoId
+
+  if (
+    browseId &&
+    (browseId.startsWith('VL') ||
+      browseId.startsWith('MPRE') ||
+      node.item_type === 'playlist' ||
+      node.item_type === 'album')
+  ) {
+    return {
+      id: browseId,
+      kind: browseId.startsWith('MPRE') ? 'album' : 'playlist',
+      title,
+      subtitle,
+      artistName,
+      thumbnailUrl,
+      playlistId: browseId
+    }
+  }
+
+  const resolvedId = videoId || node.id
+  if (!resolvedId) return null
+
+  const kind = node.item_type === 'video' ? 'video' : 'song'
+  return {
+    id: resolvedId,
+    kind,
+    title,
+    subtitle,
+    artistName,
+    thumbnailUrl: thumbnailUrl || `https://i.ytimg.com/vi/${resolvedId}/hqdefault.jpg`,
+    playlistId: node.endpoint?.payload?.playlistId ?? null,
+    durationSeconds: node.duration?.seconds
+  }
+}
+
+export function mapPlaylistSummary(node: {
+  id?: string
+  content_id?: string
+  title?: RawTextLike
+  author?: { name?: string }
+  thumbnails?: RawThumbnailLike[]
+  content_image?: { primary_thumbnail?: { image?: RawThumbnailLike[] } }
+}): PlaylistSummary | null {
+  const id = node.content_id || node.id
+  const title = extractText(node.title)
+  if (!id || !title) return null
+  const thumbs = node.thumbnails ?? node.content_image?.primary_thumbnail?.image
+  const thumbnailUrl = pickBestThumbnailUrl(thumbs) ?? ''
+  return {
+    id,
+    title,
+    subtitle: node.author?.name ?? 'Playlist',
+    thumbnailUrl
+  }
+}
+
+export function formatSubtitleLine(channelName: string, publishedText: string | null): string {
+  if (!publishedText) return channelName
+  return `${channelName} · ${publishedText}`
+}

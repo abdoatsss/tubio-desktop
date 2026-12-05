@@ -1,0 +1,233 @@
+.tv-sidebar {
+  position: fixed;
+  z-index: 40;
+  top: 16px;
+  bottom: 16px;
+  left: 16px;
+  width: var(--rail-w);
+  pointer-events: none;
+}
+
+.tv-sidebar--mac {
+  top: 44px;
+}
+
+.tv-sidebar-panel {
+  pointer-events: auto;
+  height: 100%;
+  width: var(--rail-w);
+  padding: 12px 10px;
+  border-radius: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+  background: rgba(64, 66, 74, 0.42);
+  backdrop-filter: blur(36px) saturate(160%);
+  -webkit-backdrop-filter: blur(36px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 18px 48px rgba(0, 0, 0, 0.45);
+  transition:
+    width 170ms var(--ease-calm),
+    background 170ms var(--ease-calm);
+}
+
+.tv-sidebar:hover .tv-sidebar-panel,
+.tv-sidebar:focus-within .tv-sidebar-panel {
+  width: 272px;
+  background: rgba(70, 72, 80, 0.62);
+}
+
+/* Labels fade in only when expanded */
+.tv-side-label {
+  opacity: 0;
+  white-space: nowrap;
+  transition: opacity 140ms var(--ease-calm);
+}
+
+.tv-sidebar:hover .tv-side-label,
+.tv-sidebar:focus-within .tv-side-label {
+  opacity: 1;
+  transition-delay: 60ms;
+}
+
+.tv-side-profile {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 6px 4px 4px;
+  border-radius: var(--radius-pill);
+  text-align: left;
+}
+
+.tv-side-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tv-side-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tv-side-profile-name {
+  font-size: 15px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-side-clock {
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-side-nav {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+
+.tv-side-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.tv-side-item {
+  flex: none;
+  height: 48px;
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px 0 4px;
+  border-radius: 16px;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 500;
+  color: rgba(245, 245, 247, 0.86);
+  transition:
+    background var(--dur-lift) var(--ease-calm),
+    color var(--dur-lift) var(--ease-calm);
+}
+
+.tv-side-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.tv-side-item:focus-visible {
+  outline: none;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.tv-side-bubble {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.tv-side-item--active,
+.tv-side-item--active:hover,
+.tv-side-item--active:focus-visible {
+  background: var(--pill-white);
+  color: var(--text-on-white);
+}
+
+/* Collapsed rail: the active item is a white bubble only */
+.tv-sidebar:not(:hover):not(:focus-within) .tv-side-item--active {
+  background: transparent;
+}
+
+.tv-sidebar:not(:hover):not(:focus-within) .tv-side-item--active .tv-side-bubble {
+  background: var(--pill-white);
+  color: var(--text-on-white);
+}
+
+.tv-side-item--active .tv-side-bubble {
+  background: rgba(12, 13, 16, 0.08);
+}
+
+.tv-side-trailing {
+  font-size: 12.5px;
+  color: inherit;
+  opacity: 0.7;
+  display: inline-flex;
+}
+
+.tv-side-chev--open {
+  transform: rotate(180deg);
+}
+
+.tv-side-group {
+  flex: none;
+  height: 18px;
+  margin: 16px 0 6px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 140ms var(--ease-calm);
+}
+
+.tv-sidebar:hover .tv-side-group,
+.tv-sidebar:focus-within .tv-side-group {
+  opacity: 1;
+}
+
+.tv-side-sub {
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0 6px 52px;
+}
+
+.tv-sidebar:hover .tv-side-sub,
+.tv-sidebar:focus-within .tv-side-sub {
+  display: flex;
+}
+
+.tv-side-sub-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 12px;
+  text-align: left;
+  font-size: 14px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.tv-side-sub-btn:hover,
+.tv-side-sub-btn:focus-visible {
+  outline: none;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.tv-side-sub-btn--active {
+  background: var(--pill-white);
+  color: var(--text-on-white);
+}

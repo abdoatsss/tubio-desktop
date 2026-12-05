@@ -1,0 +1,44 @@
+appId: dev.tubio.desktop
+productName: Tubio
+copyright: Copyright © 2026 Tubio Contributors (AGPL-3.0)
+afterPack: build/afterPack.cjs
+directories:
+  buildResources: build
+  output: release
+files:
+  - out/**/*
+  - '!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}'
+  - '!**/node_modules/*/{test,__tests__,tests,powered-test,example,examples}'
+  - '!**/node_modules/*.d.ts'
+  - '!**/node_modules/.bin'
+asarUnpack:
+  - node_modules/better-sqlite3/**/*
+  - node_modules/ffmpeg-static/**/*
+mac:
+  icon: build/icon.png
+  category: public.app-category.video
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  target:
+    - dmg
+dmg:
+  artifactName: Tubio-${version}-mac-${arch}.${ext}
+win:
+  icon: build/icon.png
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  artifactName: Tubio-${version}-win-${arch}-setup.${ext}
+linux:
+  icon: build/icon.png
+  category: AudioVideo
+  target:
+    - target: AppImage
+      arch:
+        - x64
+publish: null

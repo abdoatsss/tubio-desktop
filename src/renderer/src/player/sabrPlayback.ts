@@ -1,0 +1,176 @@
+import shaka from 'shaka-player/dist/shaka-player.compiled'
+import { SabrStreamingAdapter } from 'googlevideo/sabr-streaming-adapter'
+import type { PlayerLoadResult } from '@shared/types'
+import { botguardService } from './BotguardService'
+import { ShakaPlayerAdapter } from './ShakaPlayerAdapter'
+
+export interface SabrSessionHandle {
+  player: shaka.Player
+  adapter: SabrStreamingAdapter
+  data: PlayerLoadResult
+  dispose: () => void
+}
+
+export async function attachSabrPlayback(options: {
+  mediaElement: HTMLMediaElement
+  profileId: string
+  videoId: string
+  maxHeight?: number
+  onMeta?: (data: PlayerLoadResult) => void
+  onTracksChanged?: (player: shaka.Player) => void
+  onError?: (message: string) => void
+  isDisposed: () => boolean
+}): Promise<SabrSessionHandle | null> {
+  shaka.polyfill.installAll()
+  const player = new shaka.Player()
+
+  player.configure({
+    abr: {
+      enabled: true,
+      restrictions: { maxHeight: options.maxHeight ?? 1080 }
+    },
+    streaming: { bufferingGoal: 30, rebufferingGoal: 0.3 },
+    manifest: { disableThumbnails: true },
+    // Prefer Opus (48 kHz). Otherwise ABR's low start picks itag 139 (HE-AAC, 22 kHz),
+    // which Chromium can decode as silence.
+    preferredAudio: [{ codec: 'opus' }]
+  })
+
+  const onPlayerError = (event: Event): void => {
+    const detail = (event as CustomEvent<{ detail?: { message?: string } }>).detail
+    const msg = detail?.detail?.message
+    if (msg && !options.isDisposed()) {
+      options.onError?.(`Playback error: ${msg}`)
+    }
+  }
+  const handleTracksChanged = (): void => {
+    options.onTracksChanged?.(player)
+  }
+
+  player.addEventListener('error', onPlayerError)
+  player.addEventListener('trackschanged', handleTracksChanged)
+
+  let adapter: SabrStreamingAdapter | null = null
+  const dispose = (): void => {
+    player.removeEventListener('error', onPlayerError)
+    player.removeEventListener('trackschanged', handleTracksChanged)
+    adapter?.dispose()
+    adapter = null
+    void player.unload().finally(() => void player.destroy())
+  }
+
+  await player.attach(options.mediaElement)
+  if (options.isDisposed()) {
+    dispose()
+    return null
+  }
+
+  const data = await window.tubio.loadPlayerVideo(options.profileId, options.videoId)
+  if (options.isDisposed()) {
+    dispose()
+    return null
+  }
+  options.onMeta?.(data)
+
+  let playbackWebPoToken: string | undefined
+  let coldStartToken: string | undefined
+  let mintPromise: Promise<void> | null = null
+
+  const mintPo = (): Promise<void> => {
+    if (playbackWebPoToken) return Promise.resolve()
+    mintPromise ??= (async () => {
+      try {
+        coldStartToken = botguardService.mintColdStartToken(options.videoId)
+        playbackWebPoToken = await withTimeout(botguardService.mintWebPoToken(options.videoId), 4000)
+      } catch {
+        // Cold start token remains available
+      } finally {
+        mintPromise = null
+      }
+    })()
+    return mintPromise
+  }
+  // Start minting in parallel with Shaka setup.
+  void mintPo()
+
+  adapter = new SabrStreamingAdapter({
+    playerAdapter: new ShakaPlayerAdapter(),
+    clientInfo: data.clientInfo
+  })
+
+  adapter.onMintPoToken(async () => {
+    // Always wait for a real PoToken: a cold-start token makes the server answer with a
+    // multi-second backoff ("Delaying next requests by 4s"), which was the main cause of slow starts.
+    if (!playbackWebPoToken) await mintPo()
+    return playbackWebPoToken || coldStartToken || ''
+  })
+
+  adapter.onReloadPlayerResponse(async (reloadContext) => {
+    const reloaded = await window.tubio.reloadPlayerVideo(
+      options.profileId,
+      options.videoId,
+      reloadContext
+    )
+    if (reloaded.serverAbrStreamingUrl) {
+      adapter?.setStreamingURL(reloaded.serverAbrStreamingUrl)
+    }
+    if (reloaded.ustreamerConfig) {
+      adapter?.setUstreamerConfig(reloaded.ustreamerConfig)
+    }
+  })
+
+  adapter.attach(player)
+
+  if (!data.isLive && !data.isPostLiveDVR) {
+    if (data.serverAbrStreamingUrl) adapter.setStreamingURL(data.serverAbrStreamingUrl)
+    if (data.ustreamerConfig) adapter.setUstreamerConfig(data.ustreamerConfig)
+    if (data.sabrFormats.length > 0) adapter.setServerAbrFormats(data.sabrFormats)
+  }
+
+  let manifestUri: string | null = null
+  if (data.isLive) {
+    manifestUri = data.dashManifestUrl
+      ? `${data.dashManifestUrl}/mpd_version/7`
+      : data.hlsManifestUrl
+  } else if (data.isPostLiveDVR) {
+    manifestUri =
+      data.hlsManifestUrl ??
+      (data.dashManifestUrl ? `${data.dashManifestUrl}/mpd_version/7` : null)
+  } else if (data.dashManifestXml) {
+    // maxHeight 0 = audio only (Music): drop video adaptation sets so Shaka builds audio-only variants.
+    const xml =
+      options.maxHeight === 0
+        ? data.dashManifestXml.replace(
+            /<AdaptationSet\b[^>]*contentType="video"[\s\S]*?<\/AdaptationSet>/g,
+            ''
+          )
+        : data.dashManifestXml
+    const bytes = new TextEncoder().encode(xml)
+    let binary = ''
+    for (const b of bytes) binary += String.fromCharCode(b)
+    manifestUri = `data:application/dash+xml;base64,${btoa(binary)}`
+  }
+
+  if (!manifestUri) {
+    dispose()
+    throw new Error('Could not build a playable stream manifest.')
+  }
+
+  await player.load(manifestUri, data.resumeSeconds > 2 ? data.resumeSeconds : undefined)
+  if (options.isDisposed()) {
+    dispose()
+    return null
+  }
+
+  handleTracksChanged()
+  await options.mediaElement.play().catch(() => undefined)
+  if (!options.isDisposed() && (options.maxHeight ?? 1080) > 0) {
+    player.configure('abr.restrictions.maxHeight', Infinity)
+  }
+
+  return { player, adapter, data, dispose }
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | undefined> {
+  return Promise.race([p, new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), ms))])
+}

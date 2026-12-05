@@ -3,6 +3,9 @@ import { IPC_CHANNELS } from '@shared/ipcChannels'
 import type {
   AppSettings,
   ChannelPageData,
+  ChannelSortKind,
+  ChannelTabKind,
+  ChannelTabPage,
   DownloadInspection,
   DownloadJob,
   HomeFeedResult,
@@ -71,12 +74,44 @@ const bridge: TubioBridge = {
       profileId,
       playlistId
     ) as Promise<PlaylistPageData>,
+  createPlaylist: (
+    profileId: string,
+    req: {
+      title: string
+      videoIds?: string[]
+      privacy?: 'PRIVATE' | 'UNLISTED' | 'PUBLIC'
+    }
+  ) =>
+    ipcRenderer.invoke(IPC_CHANNELS.FEED_CREATE_PLAYLIST, profileId, req) as Promise<PlaylistSummary>,
+  addVideoToPlaylist: (profileId: string, playlistId: string, videoId: string) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.FEED_ADD_TO_PLAYLIST,
+      profileId,
+      playlistId,
+      videoId
+    ) as Promise<void>,
+  removeVideoFromPlaylist: (profileId: string, playlistId: string, videoId: string) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.FEED_REMOVE_FROM_PLAYLIST,
+      profileId,
+      playlistId,
+      videoId
+    ) as Promise<void>,
   getChannelPage: (profileId: string, channelId: string) =>
     ipcRenderer.invoke(
       IPC_CHANNELS.FEED_GET_CHANNEL,
       profileId,
       channelId
     ) as Promise<ChannelPageData>,
+  getChannelTab: (
+    profileId: string,
+    req: {
+      channelId: string
+      tab: ChannelTabKind
+      sort?: ChannelSortKind
+      continuationToken?: string | null
+    }
+  ) => ipcRenderer.invoke(IPC_CHANNELS.FEED_GET_CHANNEL_TAB, profileId, req) as Promise<ChannelTabPage>,
   toggleSubscribe: (profileId: string, channelId: string, subscribe: boolean) =>
     ipcRenderer.invoke(
       IPC_CHANNELS.FEED_TOGGLE_SUBSCRIBE,

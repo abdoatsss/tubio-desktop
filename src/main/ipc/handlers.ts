@@ -2,6 +2,8 @@ import { clipboard, dialog, ipcMain, net, shell, type BrowserWindow } from 'elec
 import { IPC_CHANNELS } from '@shared/ipcChannels'
 import type {
   AppSettings,
+  ChannelSortKind,
+  ChannelTabKind,
   MusicItem,
   PlatformInfo,
   StartDownloadRequest
@@ -93,8 +95,39 @@ export function registerIpcHandlers(options: {
   ipcMain.handle(IPC_CHANNELS.FEED_GET_PLAYLIST_DETAIL, (_e, profileId: string, playlistId: string) =>
     innertube.getPlaylistDetail(profileId, playlistId)
   )
+  ipcMain.handle(
+    IPC_CHANNELS.FEED_CREATE_PLAYLIST,
+    (
+      _e,
+      profileId: string,
+      req: { title: string; videoIds?: string[]; privacy?: 'PRIVATE' | 'UNLISTED' | 'PUBLIC' }
+    ) => innertube.createPlaylist(profileId, req)
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.FEED_ADD_TO_PLAYLIST,
+    (_e, profileId: string, playlistId: string, videoId: string) =>
+      innertube.addVideoToPlaylist(profileId, playlistId, videoId)
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.FEED_REMOVE_FROM_PLAYLIST,
+    (_e, profileId: string, playlistId: string, videoId: string) =>
+      innertube.removeVideoFromPlaylist(profileId, playlistId, videoId)
+  )
   ipcMain.handle(IPC_CHANNELS.FEED_GET_CHANNEL, (_e, profileId: string, channelId: string) =>
     innertube.getChannelPage(profileId, channelId)
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.FEED_GET_CHANNEL_TAB,
+    (
+      _e,
+      profileId: string,
+      req: {
+        channelId: string
+        tab: ChannelTabKind
+        sort?: ChannelSortKind
+        continuationToken?: string | null
+      }
+    ) => innertube.getChannelTab(profileId, req)
   )
   ipcMain.handle(
     IPC_CHANNELS.FEED_TOGGLE_SUBSCRIBE,

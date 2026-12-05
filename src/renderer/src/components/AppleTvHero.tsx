@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight, Download, Play } from 'lucide-react'
+import { BookmarkPlus, ChevronLeft, ChevronRight, Download, Play } from 'lucide-react'
 import type { VideoCardItem } from '@shared/types'
 import './AppleTvHero.css'
 
@@ -9,6 +9,7 @@ interface AppleTvHeroProps {
   onChangeIndex: (next: number) => void
   onPlay: (item: VideoCardItem) => void
   onDownload: (item: VideoCardItem) => void
+  onSaveToPlaylist?: (item: VideoCardItem) => void
   onOpenChannel?: (channelId: string) => void
 }
 
@@ -18,6 +19,7 @@ export function AppleTvHero({
   onChangeIndex,
   onPlay,
   onDownload,
+  onSaveToPlaylist,
   onOpenChannel
 }: AppleTvHeroProps): React.JSX.Element | null {
   const [fallbackIds, setFallbackIds] = useState<Record<string, boolean>>({})
@@ -97,6 +99,18 @@ export function AppleTvHero({
             <Play size={16} fill="currentColor" strokeWidth={0} />
             <span>Play</span>
           </button>
+
+          {onSaveToPlaylist && (
+            <button
+              type="button"
+              className="hero-circle-btn glass-surface"
+              aria-label="Save to playlist"
+              title="Save to playlist"
+              onClick={() => onSaveToPlaylist(item)}
+            >
+              <BookmarkPlus size={17} strokeWidth={2} />
+            </button>
+          )}
 
           <button
             type="button"

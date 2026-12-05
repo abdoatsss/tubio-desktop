@@ -2,10 +2,17 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('youtubei.js', () => ({}))
 
-const { extractTvBrowseSections, extractTvBrowsePlaylists, extractTvPlaylistDetail } = await import(
-  '../src/main/youtube/browseService'
-)
-const { mapPlaylistSummary, mapTvTileToPlaylist } = await import('../src/shared/feedMapper')
+const {
+  extractTvBrowseSections,
+  extractTvBrowsePlaylists,
+  extractTvPlaylistDetail,
+  extractTvSubscribeState,
+  toggleChannelSubscribe,
+  createUserPlaylist,
+  addVideoToUserPlaylist
+} = await import('../src/main/youtube/browseService')
+const { mapFeedNodeToCard, mapPlaylistSummary, mapShortNodeToCard, mapTvTileToPlaylist } =
+  await import('../src/shared/feedMapper')
 
 const tile = (id: string): unknown => ({
   tileRenderer: {
@@ -256,6 +263,118 @@ describe('playlist mappers and TV playlist extraction', () => {
         expect.objectContaining({ id: 'v1', title: 'Video v1' }),
         expect.objectContaining({ id: 'v2', title: 'Video v2' })
       ])
+    })
+  })
+})
+
+describe('channel subscribe, shorts mapper, and playlist mutations', () => {
+  it('extracts TV subscribeButtonRenderer state and calls TV subscribe endpoint', async () => {
+    const raw = {
+      header: {
+        feedTabbedHeaderRenderer: {
+          subscribeButton: {
+            subscribeButtonRenderer: {
+              subscribed: true,
+              subscribeEndpoint: { params: 'SUB_P' },
+              unsubscribeEndpoint: { params: 'UNSUB_P' }
+            }
+          }
+        }
+      }
+    }
+    expect(extractTvSubscribeState(raw)).toEqual({
+      subscribed: true,
+      subscribeParams: 'SUB_P',
+      unsubscribeParams: 'UNSUB_P'
+    })
+
+    const execute = vi.fn(async (endpoint: string) => {
+      if (endpoint === '/browse') return { data: raw }
+      return { data: {} }
+    })
+    const fakeClient = {
+      session: { logged_in: true },
+      actions: { execute }
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await expect(toggleChannelSubscribe(fakeClient as any, 'UC123', false)).resolves.toBe(false)
+    expect(execute).toHaveBeenCalledWith('/subscription/unsubscribe', {
+      channelIds: ['UC123'],
+      params: 'UNSUB_P',
+      client: 'TV'
+    })
+  })
+
+  it('maps channel LockupView without author row and ShortsLockupView items', () => {
+    const channelVideo = {
+      type: 'LockupView',
+      content_id: 'abc12345678',
+      content_type: 'VIDEO',
+      metadata: {
+        title: { text: 'Deep Dive' },
+        metadata: {
+          metadata_rows: [
+            { metadata_parts: [{ text: { text: '12K views' } }, { text: { text: '3 weeks ago' } }] }
+          ]
+        }
+      }
+    }
+    expect(mapFeedNodeToCard(channelVideo, { name: 'Lex Fridman', id: 'UC_LEX' })).toMatchObject({
+      id: 'abc12345678',
+      channelName: 'Lex Fridman',
+      channelId: 'UC_LEX',
+      publishedText: '3 weeks ago'
+    })
+
+    const shortNode = {
+      type: 'ShortsLockupView',
+      entity_id: 'shorts-shelf-item-xyz98765432',
+      accessibility_text: 'Quick Tip, 4K views - play Short',
+      thumbnail_view_model: { image: [{ url: 'https://i/short.jpg', width: 405 }] }
+    }
+    expect(mapShortNodeToCard(shortNode, { name: 'Dev Channel', id: 'UC_DEV' })).toMatchObject({
+      id: 'xyz98765432',
+      title: 'Quick Tip',
+      channelName: 'Dev Channel',
+      channelId: 'UC_DEV',
+      thumbnailUrl: 'https://i/short.jpg'
+    })
+  })
+
+  it('creates a playlist and adds a video via TV endpoints', async () => {
+    const execute = vi.fn(async (endpoint: string) => {
+      if (endpoint === '/playlist/create') return { data: { playlistId: 'PL_NEW_1' } }
+      return { data: {} }
+    })
+    const fakeClient = {
+      session: { logged_in: true },
+      actions: { execute }
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const created = await createUserPlaylist(fakeClient as any, {
+      title: 'Watch Tonight',
+      videoIds: ['vid123'],
+      privacy: 'UNLISTED'
+    })
+    expect(created).toEqual({
+      id: 'PL_NEW_1',
+      title: 'Watch Tonight',
+      subtitle: 'Unlisted · 1 video',
+      thumbnailUrl: 'https://i.ytimg.com/vi/vid123/hqdefault.jpg'
+    })
+    expect(execute).toHaveBeenCalledWith('/playlist/create', {
+      title: 'Watch Tonight',
+      videoIds: ['vid123'],
+      privacyStatus: 'UNLISTED',
+      client: 'TV'
+    })
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await addVideoToUserPlaylist(fakeClient as any, 'VLPL_NEW_1', 'vid456')
+    expect(execute).toHaveBeenCalledWith('/browse/edit_playlist', {
+      playlistId: 'PL_NEW_1',
+      actions: [{ action: 'ACTION_ADD_VIDEO', addedVideoId: 'vid456' }],
+      client: 'TV'
     })
   })
 })

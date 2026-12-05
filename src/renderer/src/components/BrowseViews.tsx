@@ -1,9 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Check, Download, ListPlus, ListVideo, Play, RefreshCw, Search, UserPlus } from 'lucide-react'
+import {
+  ArrowLeft,
+  BookmarkPlus,
+  Check,
+  Download,
+  ListPlus,
+  ListVideo,
+  Play,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  UserPlus
+} from 'lucide-react'
 import { formatSubtitleLine } from '@shared/feedMapper'
 import type {
   AppSettings,
   ChannelPageData,
+  ChannelSortKind,
+  ChannelTabKind,
   HomeFeedResult,
   HomeFeedSection,
   PlaylistPageData,
@@ -28,6 +43,7 @@ export function HomeView({
   onRefresh,
   onPlay,
   onAddToQueue,
+  onSaveToPlaylist,
   onDownload,
   onPrefetch,
   onSignIn,
@@ -43,6 +59,7 @@ export function HomeView({
   onRefresh: () => void
   onPlay: (item: VideoCardItem) => void
   onAddToQueue?: (item: VideoCardItem) => void
+  onSaveToPlaylist?: (item: VideoCardItem) => void
   onDownload: (item: VideoCardItem) => void
   onPrefetch: (item: VideoCardItem) => void
   onSignIn: () => void
@@ -82,6 +99,7 @@ export function HomeView({
           onChangeIndex={setHeroIdx}
           onPlay={onPlay}
           onDownload={onDownload}
+          onSaveToPlaylist={onSaveToPlaylist}
           onOpenChannel={onOpenChannel}
         />
       )}
@@ -126,6 +144,7 @@ export function HomeView({
             queuedIds={queuedIds}
             onPlay={onPlay}
             onAddToQueue={onAddToQueue}
+            onSaveToPlaylist={onSaveToPlaylist}
             onDownload={onDownload}
             onPrefetch={onPrefetch}
           />
@@ -140,6 +159,7 @@ export function HomeView({
             queuedIds={queuedIds}
             onPlay={onPlay}
             onAddToQueue={onAddToQueue}
+            onSaveToPlaylist={onSaveToPlaylist}
             onDownload={onDownload}
             onFocusItem={handleFocusCard}
             onPrefetch={onPrefetch}
@@ -159,6 +179,7 @@ export function SearchView({
   onQueryChange,
   onPlay,
   onAddToQueue,
+  onSaveToPlaylist,
   onDownload,
   onPrefetch,
   onOpenChannel,
@@ -172,6 +193,7 @@ export function SearchView({
   onQueryChange: (q: string) => void
   onPlay: (item: VideoCardItem) => void
   onAddToQueue?: (item: VideoCardItem) => void
+  onSaveToPlaylist?: (item: VideoCardItem) => void
   onDownload: (item: VideoCardItem) => void
   onPrefetch: (item: VideoCardItem) => void
   onOpenChannel: (channelId: string) => void
@@ -306,6 +328,7 @@ export function SearchView({
               queuedIds={queuedIds}
               onPlay={onPlay}
               onAddToQueue={onAddToQueue}
+              onSaveToPlaylist={onSaveToPlaylist}
               onDownload={onDownload}
               onPrefetch={onPrefetch}
             />
@@ -349,6 +372,7 @@ export function SectionsFeedView({
   queuedIds,
   onPlay,
   onAddToQueue,
+  onSaveToPlaylist,
   onDownload,
   onPrefetch
 }: {
@@ -358,6 +382,7 @@ export function SectionsFeedView({
   queuedIds?: ReadonlySet<string>
   onPlay: (item: VideoCardItem) => void
   onAddToQueue?: (item: VideoCardItem) => void
+  onSaveToPlaylist?: (item: VideoCardItem) => void
   onDownload: (item: VideoCardItem) => void
   onPrefetch: (item: VideoCardItem) => void
 }): React.JSX.Element {
@@ -391,6 +416,7 @@ export function SectionsFeedView({
           onChangeIndex={setHeroIdx}
           onPlay={onPlay}
           onDownload={onDownload}
+          onSaveToPlaylist={onSaveToPlaylist}
         />
       )}
 
@@ -410,10 +436,116 @@ export function SectionsFeedView({
             queuedIds={queuedIds}
             onPlay={onPlay}
             onAddToQueue={onAddToQueue}
+            onSaveToPlaylist={onSaveToPlaylist}
             onDownload={onDownload}
             onPrefetch={onPrefetch}
           />
         ))}
+      </div>
+    </div>
+  )
+}
+
+function VideoGridCard({
+  item,
+  queued,
+  onPlay,
+  onAddToQueue,
+  onSaveToPlaylist,
+  onDownload,
+  onRemoveFromPlaylist
+}: {
+  item: VideoCardItem
+  queued?: boolean
+  onPlay: (item: VideoCardItem) => void
+  onAddToQueue?: (item: VideoCardItem) => void
+  onSaveToPlaylist?: (item: VideoCardItem) => void
+  onDownload?: (item: VideoCardItem) => void
+  onRemoveFromPlaylist?: (item: VideoCardItem) => void
+}): React.JSX.Element {
+  return (
+    <div className="media-card-slot">
+      <button type="button" className="media-card" onClick={() => onPlay(item)}>
+        <div className="media-card-thumb-wrap">
+          <img src={item.thumbnailUrl} alt="" loading="lazy" className="media-card-thumb" />
+          {typeof item.progressFraction === 'number' && item.progressFraction > 0.02 && (
+            <div className="media-card-progress-track">
+              <div
+                className="media-card-progress-fill"
+                style={{ width: `${Math.min(100, Math.round(item.progressFraction * 100))}%` }}
+              />
+            </div>
+          )}
+        </div>
+        <div className="media-card-meta">
+          <span className="media-card-title">{item.title}</span>
+          <span className="media-card-subtitle">
+            {formatSubtitleLine(item.channelName, item.publishedText)}
+          </span>
+        </div>
+      </button>
+      <div className="media-card-actions">
+        {onAddToQueue && (
+          <button
+            type="button"
+            className={`media-card-action-btn glass-surface ${
+              queued ? 'media-card-action-btn--queued' : ''
+            }`}
+            aria-label={queued ? `${item.title} is in queue` : `Add ${item.title} to queue`}
+            title={queued ? 'In queue' : 'Add to queue'}
+            onClick={(e) => {
+              e.stopPropagation()
+              onAddToQueue(item)
+            }}
+          >
+            {queued ? <Check size={14} strokeWidth={2.3} /> : <ListPlus size={14} strokeWidth={2.1} />}
+          </button>
+        )}
+
+        {onSaveToPlaylist && !item.localMediaUrl && (
+          <button
+            type="button"
+            className="media-card-action-btn glass-surface"
+            aria-label={`Save ${item.title} to playlist`}
+            title="Save to playlist"
+            onClick={(e) => {
+              e.stopPropagation()
+              onSaveToPlaylist(item)
+            }}
+          >
+            <BookmarkPlus size={14} strokeWidth={2.1} />
+          </button>
+        )}
+
+        {onDownload && !item.localMediaUrl && (
+          <button
+            type="button"
+            className="media-card-action-btn glass-surface"
+            aria-label={`Download ${item.title}`}
+            title="Download"
+            onClick={(e) => {
+              e.stopPropagation()
+              onDownload(item)
+            }}
+          >
+            <Download size={14} strokeWidth={2.1} />
+          </button>
+        )}
+
+        {onRemoveFromPlaylist && (
+          <button
+            type="button"
+            className="media-card-action-btn glass-surface"
+            aria-label={`Remove ${item.title} from playlist`}
+            title="Remove from playlist"
+            onClick={(e) => {
+              e.stopPropagation()
+              onRemoveFromPlaylist(item)
+            }}
+          >
+            <Trash2 size={14} strokeWidth={2.1} />
+          </button>
+        )}
       </div>
     </div>
   )
@@ -426,6 +558,7 @@ export function GridVideosView({
   queuedIds,
   onPlay,
   onAddToQueue,
+  onSaveToPlaylist,
   onDownload
 }: {
   title: string
@@ -434,6 +567,7 @@ export function GridVideosView({
   queuedIds?: ReadonlySet<string>
   onPlay: (item: VideoCardItem) => void
   onAddToQueue?: (item: VideoCardItem) => void
+  onSaveToPlaylist?: (item: VideoCardItem) => void
   onDownload: (item: VideoCardItem) => void
 }): React.JSX.Element {
   const [videos, setVideos] = useState<VideoCardItem[]>([])
@@ -465,66 +599,15 @@ export function GridVideosView({
 
       <div className="browse-video-grid">
         {videos.map((item) => (
-          <div key={item.id} className="media-card-slot">
-            <button type="button" className="media-card" onClick={() => onPlay(item)}>
-              <div className="media-card-thumb-wrap">
-                <img src={item.thumbnailUrl} alt="" loading="lazy" className="media-card-thumb" />
-                {typeof item.progressFraction === 'number' && item.progressFraction > 0.02 && (
-                  <div className="media-card-progress-track">
-                    <div
-                      className="media-card-progress-fill"
-                      style={{ width: `${Math.min(100, Math.round(item.progressFraction * 100))}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-              <div className="media-card-meta">
-                <span className="media-card-title">{item.title}</span>
-                <span className="media-card-subtitle">
-                  {formatSubtitleLine(item.channelName, item.publishedText)}
-                </span>
-              </div>
-            </button>
-            <div className="media-card-actions">
-              {onAddToQueue && (
-                <button
-                  type="button"
-                  className={`media-card-action-btn glass-surface ${
-                    queuedIds?.has(item.id) ? 'media-card-action-btn--queued' : ''
-                  }`}
-                  aria-label={
-                    queuedIds?.has(item.id)
-                      ? `${item.title} is in queue`
-                      : `Add ${item.title} to queue`
-                  }
-                  title={queuedIds?.has(item.id) ? 'In queue' : 'Add to queue'}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onAddToQueue(item)
-                  }}
-                >
-                  {queuedIds?.has(item.id) ? (
-                    <Check size={14} strokeWidth={2.3} />
-                  ) : (
-                    <ListPlus size={14} strokeWidth={2.1} />
-                  )}
-                </button>
-              )}
-
-              <button
-                type="button"
-                className="media-card-action-btn glass-surface"
-                aria-label={`Download ${item.title}`}
-                title="Download"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onDownload(item)
-                }}
-              >
-                <Download size={14} strokeWidth={2.1} />
-              </button>
-            </div>
-          </div>
+          <VideoGridCard
+            key={item.id}
+            item={item}
+            queued={queuedIds?.has(item.id)}
+            onPlay={onPlay}
+            onAddToQueue={onAddToQueue}
+            onSaveToPlaylist={onSaveToPlaylist}
+            onDownload={onDownload}
+          />
         ))}
       </div>
     </div>
@@ -543,6 +626,11 @@ export function PlaylistsView({
     playlists: PlaylistSummary[]
     error: string | null
   }>({ key: '', playlists: [], error: null })
+  const [createOpen, setCreateOpen] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
+  const [privacy, setPrivacy] = useState<'PRIVATE' | 'UNLISTED' | 'PUBLIC'>('PRIVATE')
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -569,15 +657,105 @@ export function PlaylistsView({
   const playlists = loading ? [] : state.playlists
   const error = loading ? null : state.error
 
+  const handleCreatePlaylist = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault()
+    const trimmed = newTitle.trim()
+    if (!trimmed || creating) return
+    setCreating(true)
+    setCreateError(null)
+    try {
+      const created = await window.tubio.createPlaylist(profileId, {
+        title: trimmed,
+        privacy
+      })
+      setState((prev) => ({
+        key: profileId,
+        playlists: [created, ...prev.playlists],
+        error: null
+      }))
+      setNewTitle('')
+      setCreateOpen(false)
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : 'Unable to create playlist.')
+    } finally {
+      setCreating(false)
+    }
+  }
+
   return (
     <div className="browse-page calm-scroll view-fade">
       <div className="browse-header">
-        <h1 className="browse-heading">Playlists</h1>
+        <div className="browse-header-row">
+          <h1 className="browse-heading">Playlists</h1>
+          <button
+            type="button"
+            className="hero-play-pill"
+            onClick={() => {
+              setCreateOpen((v) => !v)
+              setCreateError(null)
+            }}
+          >
+            <Plus size={15} strokeWidth={2.2} />
+            <span>New playlist</span>
+          </button>
+        </div>
+
+        {createOpen && (
+          <form
+            className="playlist-create-card glass-surface"
+            onSubmit={(e) => void handleCreatePlaylist(e)}
+          >
+            <input
+              type="text"
+              className="playlist-create-input"
+              placeholder="Playlist name…"
+              maxLength={120}
+              autoFocus
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+            />
+            <div className="playlist-create-actions">
+              <div className="playlist-privacy-pills" role="group" aria-label="Playlist visibility">
+                {(['PRIVATE', 'UNLISTED', 'PUBLIC'] as const).map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    className={`playlist-chip ${privacy === opt ? 'playlist-chip--active' : ''}`}
+                    onClick={() => setPrivacy(opt)}
+                  >
+                    {opt === 'PRIVATE' ? 'Private' : opt === 'UNLISTED' ? 'Unlisted' : 'Public'}
+                  </button>
+                ))}
+              </div>
+              <div className="playlist-create-submit">
+                <button
+                  type="button"
+                  className="playlist-chip"
+                  onClick={() => {
+                    setCreateOpen(false)
+                    setCreateError(null)
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="hero-play-pill"
+                  disabled={!newTitle.trim() || creating}
+                >
+                  <span>{creating ? 'Creating…' : 'Create'}</span>
+                </button>
+              </div>
+            </div>
+            {createError && <p className="playlist-create-error">{createError}</p>}
+          </form>
+        )}
       </div>
+
       {loading && <div className="browse-status">Loading playlists…</div>}
       {!loading && error && <div className="browse-status">{error}</div>}
       {!loading && !error && playlists.length === 0 && (
-        <div className="browse-status">Sign in with Google to access your YouTube playlists.</div>
+        <div className="browse-status">Sign in with Google to access or create your YouTube playlists.</div>
       )}
       <div className="playlist-grid playlist-grid--padded">
         {playlists.map((pl) => (
@@ -605,7 +783,9 @@ export function PlaylistDetailView({
   queuedIds,
   onBack,
   onPlay,
-  onAddToQueue
+  onAddToQueue,
+  onSaveToPlaylist,
+  onDownload
 }: {
   profileId: string
   playlistId: string
@@ -613,6 +793,8 @@ export function PlaylistDetailView({
   onBack: () => void
   onPlay: (item: VideoCardItem) => void
   onAddToQueue?: (item: VideoCardItem) => void
+  onSaveToPlaylist?: (item: VideoCardItem) => void
+  onDownload?: (item: VideoCardItem) => void
 }): React.JSX.Element {
   const requestKey = `${profileId}:${playlistId}`
   const [state, setState] = useState<{
@@ -645,6 +827,28 @@ export function PlaylistDetailView({
   const loading = state.key !== requestKey
   const data = loading ? null : state.data
   const error = loading ? null : state.error
+  const cleanId = playlistId.startsWith('VL') ? playlistId.slice(2) : playlistId
+  const canEditPlaylist = !cleanId.startsWith('RD') && cleanId !== 'LL'
+
+  const handleRemoveFromPlaylist = async (item: VideoCardItem): Promise<void> => {
+    if (!data) return
+    try {
+      await window.tubio.removeVideoFromPlaylist(profileId, playlistId, item.id)
+      setState((prev) =>
+        prev.data
+          ? {
+              ...prev,
+              data: {
+                ...prev.data,
+                items: prev.data.items.filter((v) => v.id !== item.id)
+              }
+            }
+          : prev
+      )
+    } catch {
+      // Non-editable playlist
+    }
+  }
 
   return (
     <div className="browse-page calm-scroll view-fade">
@@ -685,48 +889,44 @@ export function PlaylistDetailView({
       {data && data.items.length > 0 && (
         <div className="browse-video-grid">
           {data.items.map((item) => (
-            <div key={item.id} className="media-card-slot">
-              <button type="button" className="media-card" onClick={() => onPlay(item)}>
-                <div className="media-card-thumb-wrap">
-                  <img src={item.thumbnailUrl} alt="" className="media-card-thumb" />
-                </div>
-                <div className="media-card-meta">
-                  <span className="media-card-title">{item.title}</span>
-                  <span className="media-card-subtitle">{item.channelName}</span>
-                </div>
-              </button>
-              {onAddToQueue && (
-                <div className="media-card-actions">
-                  <button
-                    type="button"
-                    className={`media-card-action-btn glass-surface ${
-                      queuedIds?.has(item.id) ? 'media-card-action-btn--queued' : ''
-                    }`}
-                    aria-label={
-                      queuedIds?.has(item.id)
-                        ? `${item.title} is in queue`
-                        : `Add ${item.title} to queue`
-                    }
-                    title={queuedIds?.has(item.id) ? 'In queue' : 'Add to queue'}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onAddToQueue(item)
-                    }}
-                  >
-                    {queuedIds?.has(item.id) ? (
-                      <Check size={14} strokeWidth={2.3} />
-                    ) : (
-                      <ListPlus size={14} strokeWidth={2.1} />
-                    )}
-                  </button>
-                </div>
-              )}
-            </div>
+            <VideoGridCard
+              key={item.id}
+              item={item}
+              queued={queuedIds?.has(item.id)}
+              onPlay={onPlay}
+              onAddToQueue={onAddToQueue}
+              onSaveToPlaylist={onSaveToPlaylist}
+              onDownload={onDownload}
+              onRemoveFromPlaylist={canEditPlaylist ? (v) => void handleRemoveFromPlaylist(v) : undefined}
+            />
           ))}
         </div>
       )}
     </div>
   )
+}
+
+interface ChannelTabViewState {
+  tab: ChannelTabKind
+  sort: ChannelSortKind
+  items: VideoCardItem[]
+  playlists: PlaylistSummary[]
+  hasMore: boolean
+  continuationToken: string | null
+  availableSorts: ChannelSortKind[]
+}
+
+const CHANNEL_TAB_LABELS: Record<ChannelTabKind, string> = {
+  videos: 'Videos',
+  shorts: 'Shorts',
+  live: 'Live',
+  playlists: 'Playlists'
+}
+
+const CHANNEL_SORT_LABELS: Record<ChannelSortKind, string> = {
+  latest: 'Latest',
+  popular: 'Popular',
+  oldest: 'Oldest'
 }
 
 export function ChannelView({
@@ -736,7 +936,9 @@ export function ChannelView({
   onBack,
   onPlay,
   onAddToQueue,
-  onDownload
+  onSaveToPlaylist,
+  onDownload,
+  onOpenPlaylist
 }: {
   profileId: string
   channelId: string
@@ -744,33 +946,150 @@ export function ChannelView({
   onBack: () => void
   onPlay: (item: VideoCardItem) => void
   onAddToQueue?: (item: VideoCardItem) => void
+  onSaveToPlaylist?: (item: VideoCardItem) => void
   onDownload: (item: VideoCardItem) => void
+  onOpenPlaylist?: (playlistId: string) => void
 }): React.JSX.Element {
-  const [data, setData] = useState<ChannelPageData | null>(null)
-  const [loading, setLoading] = useState(true)
+  const requestKey = `${profileId}:${channelId}`
+  const [channelState, setChannelState] = useState<{
+    key: string
+    data: ChannelPageData | null
+    error: string | null
+    tabState: ChannelTabViewState | null
+  }>({ key: '', data: null, error: null, tabState: null })
+  const [subBusy, setSubBusy] = useState(false)
+  const [subError, setSubError] = useState<string | null>(null)
+  const [tabLoading, setTabLoading] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [tabError, setTabError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
     void window.tubio
       .getChannelPage(profileId, channelId)
       .then((res) => {
-        if (!cancelled) setData(res)
+        if (cancelled) return
+        setChannelState({
+          key: requestKey,
+          data: res,
+          error: null,
+          tabState: {
+            tab: 'videos',
+            sort: 'latest',
+            items: res.videos,
+            playlists: [],
+            hasMore: res.videosHasMore,
+            continuationToken: res.videosContinuationToken,
+            availableSorts: res.availableSorts
+          }
+        })
+        setSubError(null)
+        setTabError(null)
       })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
+      .catch((err) => {
+        if (!cancelled) {
+          setChannelState({
+            key: requestKey,
+            data: null,
+            error: err instanceof Error ? err.message : 'Unable to load channel.',
+            tabState: null
+          })
+        }
       })
     return () => {
       cancelled = true
     }
-  }, [channelId, profileId])
+  }, [channelId, profileId, requestKey])
+
+  const loading = channelState.key !== requestKey
+  const data = loading ? null : channelState.data
+  const error = loading ? null : channelState.error
+  const tabState = loading ? null : channelState.tabState
 
   const handleToggleSub = async (): Promise<void> => {
-    if (!data) return
-    const next = await window.tubio
-      .toggleSubscribe(profileId, channelId, !data.isSubscribed)
-      .catch(() => data.isSubscribed)
-    setData({ ...data, isSubscribed: next })
+    if (!data || subBusy) return
+    setSubBusy(true)
+    setSubError(null)
+    try {
+      const next = await window.tubio.toggleSubscribe(profileId, channelId, !data.isSubscribed)
+      setChannelState((prev) =>
+        prev.data ? { ...prev, data: { ...prev.data, isSubscribed: next } } : prev
+      )
+    } catch (err) {
+      setSubError(err instanceof Error ? err.message : 'Failed to update subscription.')
+    } finally {
+      setSubBusy(false)
+    }
   }
+
+  const switchTabOrSort = async (nextTab: ChannelTabKind, nextSort: ChannelSortKind): Promise<void> => {
+    setTabLoading(true)
+    setTabError(null)
+    try {
+      const page = await window.tubio.getChannelTab(profileId, {
+        channelId,
+        tab: nextTab,
+        sort: nextSort
+      })
+      setChannelState((prev) => ({
+        ...prev,
+        tabState: {
+          tab: page.tab,
+          sort: page.sort,
+          items: page.items,
+          playlists: page.playlists,
+          hasMore: page.hasMore,
+          continuationToken: page.continuationToken,
+          availableSorts: page.availableSorts
+        }
+      }))
+    } catch (err) {
+      setTabError(err instanceof Error ? err.message : 'Unable to load channel tab.')
+    } finally {
+      setTabLoading(false)
+    }
+  }
+
+  const handleLoadMore = async (): Promise<void> => {
+    if (!tabState?.continuationToken || loadingMore) return
+    setLoadingMore(true)
+    setTabError(null)
+    try {
+      const page = await window.tubio.getChannelTab(profileId, {
+        channelId,
+        tab: tabState.tab,
+        sort: tabState.sort,
+        continuationToken: tabState.continuationToken
+      })
+      setChannelState((prev) => {
+        if (!prev.tabState) return prev
+        const existingItemIds = new Set(prev.tabState.items.map((v) => v.id))
+        const existingPlIds = new Set(prev.tabState.playlists.map((p) => p.id))
+        return {
+          ...prev,
+          tabState: {
+            ...prev.tabState,
+            items: [
+              ...prev.tabState.items,
+              ...page.items.filter((v) => !existingItemIds.has(v.id))
+            ],
+            playlists: [
+              ...prev.tabState.playlists,
+              ...page.playlists.filter((p) => !existingPlIds.has(p.id))
+            ],
+            hasMore: page.hasMore,
+            continuationToken: page.continuationToken
+          }
+        }
+      })
+    } catch (err) {
+      setTabError(err instanceof Error ? err.message : 'Unable to load more videos.')
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  const subtitleParts = [data?.handle, data?.subscriberText].filter((s): s is string => Boolean(s))
 
   return (
     <div className="browse-page calm-scroll view-fade">
@@ -788,10 +1107,21 @@ export function ChannelView({
               {data.avatarUrl && <img src={data.avatarUrl} alt={data.name} className="channel-avatar" />}
               <div className="channel-meta">
                 <h1 className="browse-heading">{data.name}</h1>
+                {subtitleParts.length > 0 && (
+                  <p className="detail-sub">{subtitleParts.join(' · ')}</p>
+                )}
                 {data.description && <p className="channel-desc">{data.description}</p>}
+                {subError && <p className="channel-sub-error">{subError}</p>}
               </div>
-              <button type="button" className="hero-play-pill" onClick={() => void handleToggleSub()}>
-                <span>{data.isSubscribed ? 'Subscribed' : 'Subscribe'}</span>
+              <button
+                type="button"
+                disabled={subBusy}
+                className={
+                  data.isSubscribed ? 'music-back-pill glass-surface channel-sub-active' : 'hero-play-pill'
+                }
+                onClick={() => void handleToggleSub()}
+              >
+                <span>{subBusy ? 'Updating…' : data.isSubscribed ? 'Subscribed' : 'Subscribe'}</span>
               </button>
             </div>
           )}
@@ -799,17 +1129,110 @@ export function ChannelView({
       </div>
 
       {loading && <div className="browse-status">Loading channel…</div>}
+      {!loading && error && <div className="browse-status">{error}</div>}
 
-      {data && (
-        <div className="browse-rows">
-          <MediaRow
-            title="Videos"
-            items={data.videos}
-            queuedIds={queuedIds}
-            onPlay={onPlay}
-            onAddToQueue={onAddToQueue}
-            onDownload={onDownload}
-          />
+      {data && tabState && (
+        <div className="channel-content-wrap">
+          <div className="channel-toolbar">
+            <div className="channel-tabs-row" role="tablist" aria-label="Channel sections">
+              {data.availableTabs.map((tabKey) => (
+                <button
+                  key={tabKey}
+                  type="button"
+                  role="tab"
+                  aria-selected={tabState.tab === tabKey}
+                  className={`channel-tab-pill ${
+                    tabState.tab === tabKey ? 'channel-tab-pill--active' : 'glass-surface'
+                  }`}
+                  onClick={() => void switchTabOrSort(tabKey, tabKey === 'videos' ? tabState.sort : 'latest')}
+                >
+                  {CHANNEL_TAB_LABELS[tabKey]}
+                </button>
+              ))}
+            </div>
+
+            {tabState.tab === 'videos' && tabState.availableSorts.length > 1 && (
+              <div className="channel-sorts-row" role="group" aria-label="Sort videos">
+                {tabState.availableSorts.map((sortKey) => (
+                  <button
+                    key={sortKey}
+                    type="button"
+                    className={`playlist-chip ${
+                      tabState.sort === sortKey ? 'playlist-chip--active' : ''
+                    }`}
+                    onClick={() => void switchTabOrSort('videos', sortKey)}
+                  >
+                    {CHANNEL_SORT_LABELS[sortKey]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {tabError && <div className="browse-status">{tabError}</div>}
+          {tabLoading && <div className="browse-status">Loading {CHANNEL_TAB_LABELS[tabState.tab]}…</div>}
+
+          {!tabLoading && tabState.tab === 'playlists' && (
+            <>
+              {tabState.playlists.length === 0 ? (
+                <div className="browse-status">No public playlists on this channel.</div>
+              ) : (
+                <div className="playlist-grid playlist-grid--padded">
+                  {tabState.playlists.map((pl) => (
+                    <button
+                      key={pl.id}
+                      type="button"
+                      className="playlist-card"
+                      onClick={() => onOpenPlaylist?.(pl.id)}
+                    >
+                      <div className="playlist-thumb-wrap">
+                        {pl.thumbnailUrl ? <img src={pl.thumbnailUrl} alt="" /> : <ListVideo size={28} />}
+                      </div>
+                      <span className="playlist-title">{pl.title}</span>
+                      <span className="playlist-sub">{pl.subtitle}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {!tabLoading && tabState.tab !== 'playlists' && (
+            <>
+              {tabState.items.length === 0 ? (
+                <div className="browse-status">
+                  No {CHANNEL_TAB_LABELS[tabState.tab].toLowerCase()} found on this channel.
+                </div>
+              ) : (
+                <div className="browse-video-grid">
+                  {tabState.items.map((item) => (
+                    <VideoGridCard
+                      key={item.id}
+                      item={item}
+                      queued={queuedIds?.has(item.id)}
+                      onPlay={onPlay}
+                      onAddToQueue={onAddToQueue}
+                      onSaveToPlaylist={onSaveToPlaylist}
+                      onDownload={onDownload}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {!tabLoading && tabState.hasMore && (
+            <div className="channel-load-more-row">
+              <button
+                type="button"
+                className="music-back-pill glass-surface channel-load-more-btn"
+                disabled={loadingMore}
+                onClick={() => void handleLoadMore()}
+              >
+                <span>{loadingMore ? 'Loading more…' : 'Load more videos'}</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

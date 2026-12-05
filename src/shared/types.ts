@@ -163,15 +163,33 @@ export interface ChannelSummary {
   subscriberText: string | null
 }
 
+export type ChannelTabKind = 'videos' | 'shorts' | 'live' | 'playlists'
+export type ChannelSortKind = 'latest' | 'popular' | 'oldest'
+
+export interface ChannelTabPage {
+  tab: ChannelTabKind
+  sort: ChannelSortKind
+  items: VideoCardItem[]
+  playlists: PlaylistSummary[]
+  hasMore: boolean
+  continuationToken: string | null
+  availableSorts: ChannelSortKind[]
+}
+
 export interface ChannelPageData {
   id: string
   name: string
   handle: string | null
+  subscriberText: string | null
   avatarUrl: string
   bannerUrl: string | null
   description: string | null
   isSubscribed: boolean
+  availableTabs: ChannelTabKind[]
   videos: VideoCardItem[]
+  videosContinuationToken: string | null
+  videosHasMore: boolean
+  availableSorts: ChannelSortKind[]
 }
 
 export interface PlaylistSummary {
@@ -393,7 +411,26 @@ export interface TubioBridge {
   getHistoryFeed: (profileId: string) => Promise<VideoCardItem[]>
   getPlaylists: (profileId: string) => Promise<PlaylistSummary[]>
   getPlaylistDetail: (profileId: string, playlistId: string) => Promise<PlaylistPageData>
+  createPlaylist: (
+    profileId: string,
+    req: {
+      title: string
+      videoIds?: string[]
+      privacy?: 'PRIVATE' | 'UNLISTED' | 'PUBLIC'
+    }
+  ) => Promise<PlaylistSummary>
+  addVideoToPlaylist: (profileId: string, playlistId: string, videoId: string) => Promise<void>
+  removeVideoFromPlaylist: (profileId: string, playlistId: string, videoId: string) => Promise<void>
   getChannelPage: (profileId: string, channelId: string) => Promise<ChannelPageData>
+  getChannelTab: (
+    profileId: string,
+    req: {
+      channelId: string
+      tab: ChannelTabKind
+      sort?: ChannelSortKind
+      continuationToken?: string | null
+    }
+  ) => Promise<ChannelTabPage>
   toggleSubscribe: (profileId: string, channelId: string, subscribe: boolean) => Promise<boolean>
   getTopicFeed: (profileId: string, topic: 'live' | 'gaming' | 'news' | 'sports') => Promise<HomeFeedSection[]>
   searchYouTube: (profileId: string, query: string) => Promise<SearchResultsData>

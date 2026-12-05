@@ -1,0 +1,124 @@
+.pl-picker-list {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pl-picker-row {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  color: var(--text-primary);
+  transition: background var(--dur-lift) var(--ease-calm);
+}
+
+.pl-picker-row:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pl-picker-row--saved {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.pl-picker-row-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pl-picker-row-title {
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pl-picker-row-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.pl-picker-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+  margin: 4px 0;
+}
+
+.pl-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pl-create-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13.5px;
+}
+
+.pl-create-input::placeholder {
+  color: var(--text-muted);
+}
+
+.pl-create-input:focus {
+  outline: none;
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.pl-create-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pl-privacy-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pl-privacy-chip {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.pl-privacy-chip--active {
+  background: var(--pill-white);
+  color: var(--text-on-white);
+}
+
+.pl-guest-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 6px;
+}
+
+.pl-guest-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}

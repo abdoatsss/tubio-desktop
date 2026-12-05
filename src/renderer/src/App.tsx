@@ -27,6 +27,7 @@ import { DownloadsView } from './components/DownloadsView'
 import { MusicPlayerView, videoToMusicItem } from './components/MusicPlayerView'
 import { MusicView } from './components/MusicView'
 import { PlayerView } from './components/PlayerView'
+import { PlaylistPickerDialog } from './components/PlaylistPickerDialog'
 import { SettingsView } from './components/SettingsView'
 import { Sidebar } from './components/Sidebar'
 import { SignInDialog } from './components/SignInDialog'
@@ -90,6 +91,7 @@ export function App(): React.JSX.Element {
 
   const [downloads, setDownloads] = useState<DownloadJob[]>([])
   const [downloadTarget, setDownloadTarget] = useState<VideoCardItem | null>(null)
+  const [playlistTarget, setPlaylistTarget] = useState<VideoCardItem | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -303,6 +305,16 @@ export function App(): React.JSX.Element {
     setActiveVideo(next)
   }, [videoQueue])
 
+  const requestSaveToPlaylist = useCallback((video: VideoCardItem): void => {
+    setPlaylistTarget(video)
+  }, [])
+
+  const openChannelFromPlayer = useCallback((channelId: string): void => {
+    setPlayerMode('pip')
+    setOpenPlaylistId(null)
+    setOpenChannelId(channelId)
+  }, [])
+
   /** Opens the quality dialog, or downloads right away when a quality was remembered. */
   const requestDownload = (video: VideoCardItem): void => {
     if (!activeProfile) return
@@ -373,17 +385,7 @@ export function App(): React.JSX.Element {
             />
 
             <main className="desktop-main">
-              {openChannelId ? (
-                <ChannelView
-                  profileId={activeProfile.id}
-                  channelId={openChannelId}
-                  queuedIds={queuedIds}
-                  onBack={() => setOpenChannelId(null)}
-                  onPlay={startVideo}
-                  onAddToQueue={addToQueue}
-                  onDownload={requestDownload}
-                />
-              ) : openPlaylistId ? (
+              {openPlaylistId ? (
                 <PlaylistDetailView
                   profileId={activeProfile.id}
                   playlistId={openPlaylistId}
@@ -391,6 +393,20 @@ export function App(): React.JSX.Element {
                   onBack={() => setOpenPlaylistId(null)}
                   onPlay={startVideo}
                   onAddToQueue={addToQueue}
+                  onSaveToPlaylist={requestSaveToPlaylist}
+                  onDownload={requestDownload}
+                />
+              ) : openChannelId ? (
+                <ChannelView
+                  profileId={activeProfile.id}
+                  channelId={openChannelId}
+                  queuedIds={queuedIds}
+                  onBack={() => setOpenChannelId(null)}
+                  onPlay={startVideo}
+                  onAddToQueue={addToQueue}
+                  onSaveToPlaylist={requestSaveToPlaylist}
+                  onDownload={requestDownload}
+                  onOpenPlaylist={(pid) => setOpenPlaylistId(pid)}
                 />
               ) : activeNav === 'home' ? (
                 <HomeView
@@ -404,6 +420,7 @@ export function App(): React.JSX.Element {
                   onRefresh={() => void loadFeedForProfile(activeProfile.id)}
                   onPlay={startVideo}
                   onAddToQueue={addToQueue}
+                  onSaveToPlaylist={requestSaveToPlaylist}
                   onDownload={requestDownload}
                   onPrefetch={(v) => void window.tubio.prefetchVideo(activeProfile.id, v.id)}
                   onSignIn={() => void handleStartSignIn()}
@@ -419,6 +436,7 @@ export function App(): React.JSX.Element {
                   onQueryChange={setSearchQuery}
                   onPlay={startVideo}
                   onAddToQueue={addToQueue}
+                  onSaveToPlaylist={requestSaveToPlaylist}
                   onDownload={requestDownload}
                   onPrefetch={(v) => void window.tubio.prefetchVideo(activeProfile.id, v.id)}
                   onOpenChannel={(cid) => setOpenChannelId(cid)}
@@ -444,6 +462,7 @@ export function App(): React.JSX.Element {
                   queuedIds={queuedIds}
                   onPlay={startVideo}
                   onAddToQueue={addToQueue}
+                  onSaveToPlaylist={requestSaveToPlaylist}
                   onDownload={requestDownload}
                   onPrefetch={(v) => void window.tubio.prefetchVideo(activeProfile.id, v.id)}
                 />
@@ -456,6 +475,7 @@ export function App(): React.JSX.Element {
                   queuedIds={queuedIds}
                   onPlay={startVideo}
                   onAddToQueue={addToQueue}
+                  onSaveToPlaylist={requestSaveToPlaylist}
                   onDownload={requestDownload}
                 />
               ) : activeNav === 'playlists' ? (
@@ -482,6 +502,7 @@ export function App(): React.JSX.Element {
                   queuedIds={queuedIds}
                   onPlay={startVideo}
                   onAddToQueue={addToQueue}
+                  onSaveToPlaylist={requestSaveToPlaylist}
                   onDownload={requestDownload}
                   onPrefetch={(v) => void window.tubio.prefetchVideo(activeProfile.id, v.id)}
                 />
@@ -540,6 +561,8 @@ export function App(): React.JSX.Element {
               onOpenSearchInPip={openSearchInPip}
               onExpandFromPip={() => setPlayerMode('full')}
               onDownloadVideo={requestDownload}
+              onSaveToPlaylist={requestSaveToPlaylist}
+              onOpenChannel={openChannelFromPlayer}
               onSelectVideo={(v) => setActiveVideo(v)}
               onAddToQueue={addToQueue}
               onRemoveFromQueue={removeFromVideoQueue}
@@ -596,17 +619,28 @@ export function App(): React.JSX.Element {
       )}
 
       {activeProfile && (
-        <DownloadDialog
-          key={downloadTarget?.id ?? 'none'}
-          profileId={activeProfile.id}
-          video={downloadTarget}
-          settings={settings}
-          onClose={() => setDownloadTarget(null)}
-          onStarted={() => void window.tubio.listDownloads(activeProfile.id).then(setDownloads)}
-          onRememberQuality={(preset) =>
-            void handleUpdateSettings({ defaultDownloadQuality: preset, askDownloadQuality: false })
-          }
-        />
+        <>
+          <DownloadDialog
+            key={downloadTarget?.id ?? 'none'}
+            profileId={activeProfile.id}
+            video={downloadTarget}
+            settings={settings}
+            onClose={() => setDownloadTarget(null)}
+            onStarted={() => void window.tubio.listDownloads(activeProfile.id).then(setDownloads)}
+            onRememberQuality={(preset) =>
+              void handleUpdateSettings({ defaultDownloadQuality: preset, askDownloadQuality: false })
+            }
+          />
+
+          <PlaylistPickerDialog
+            key={playlistTarget ? `pl-${playlistTarget.id}` : 'pl-none'}
+            profile={activeProfile}
+            video={playlistTarget}
+            onClose={() => setPlaylistTarget(null)}
+            onSignIn={() => void handleStartSignIn()}
+            onSaved={(plTitle) => showToast(`Saved to "${plTitle}"`)}
+          />
+        </>
       )}
     </div>
   )

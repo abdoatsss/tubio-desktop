@@ -22,6 +22,9 @@ import {
 import { extractText, pickBestThumbnailUrl } from '@shared/feedMapper'
 import type {
   ChannelPageData,
+  ChannelSortKind,
+  ChannelTabKind,
+  ChannelTabPage,
   HomeFeedResult,
   HomeFeedSection,
   MusicHomeResult,
@@ -39,13 +42,17 @@ import type {
 } from '@shared/types'
 import { GUEST_PROFILE_ID, type TubioDatabase } from '../storage/database'
 import {
+  addVideoToUserPlaylist,
+  createUserPlaylist,
   fetchChannelPage,
+  fetchChannelTab,
   fetchHistoryVideos,
   fetchHomeFeedSections,
   fetchPlaylistDetail,
   fetchSubscriptionsSections,
   fetchTopicShelves,
   fetchUserPlaylists,
+  removeVideoFromUserPlaylist,
   searchYouTubeContent,
   toggleChannelSubscribe
 } from './browseService'
@@ -472,14 +479,53 @@ export class InnertubeManager {
     }
   }
 
+  async createPlaylist(
+    profileId: string,
+    req: {
+      title: string
+      videoIds?: string[]
+      privacy?: 'PRIVATE' | 'UNLISTED' | 'PUBLIC'
+    }
+  ): Promise<PlaylistSummary> {
+    const innertube = await this.getClientForProfile(profileId)
+    return createUserPlaylist(innertube, req)
+  }
+
+  async addVideoToPlaylist(profileId: string, playlistId: string, videoId: string): Promise<void> {
+    const innertube = await this.getClientForProfile(profileId)
+    await addVideoToUserPlaylist(innertube, playlistId, videoId)
+  }
+
+  async removeVideoFromPlaylist(
+    profileId: string,
+    playlistId: string,
+    videoId: string
+  ): Promise<void> {
+    const innertube = await this.getClientForProfile(profileId)
+    await removeVideoFromUserPlaylist(innertube, playlistId, videoId)
+  }
+
   async getChannelPage(profileId: string, channelId: string): Promise<ChannelPageData> {
     const innertube = await this.getClientForProfile(profileId)
-    try {
-      return await fetchChannelPage(innertube, channelId)
-    } catch {
-      const guestClient = await this.getPublicClient()
-      return fetchChannelPage(guestClient, channelId)
+    const guestClient = await this.getPublicClient()
+    return fetchChannelPage(
+      guestClient,
+      channelId,
+      innertube.session.logged_in ? innertube : undefined
+    )
+  }
+
+  async getChannelTab(
+    _profileId: string,
+    req: {
+      channelId: string
+      tab: ChannelTabKind
+      sort?: ChannelSortKind
+      continuationToken?: string | null
     }
+  ): Promise<ChannelTabPage> {
+    const guestClient = await this.getPublicClient()
+    return fetchChannelTab(guestClient, req)
   }
 
   async toggleSubscribe(

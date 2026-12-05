@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { Check, ChevronLeft, ChevronRight, Download, ListPlus } from 'lucide-react'
+import { BookmarkPlus, Check, ChevronLeft, ChevronRight, Download, ListPlus } from 'lucide-react'
 import { formatSubtitleLine } from '@shared/feedMapper'
 import type { VideoCardItem } from '@shared/types'
 import './MediaRow.css'
@@ -11,6 +11,7 @@ interface MediaRowProps {
   queuedIds?: ReadonlySet<string>
   onPlay: (item: VideoCardItem) => void
   onAddToQueue?: (item: VideoCardItem) => void
+  onSaveToPlaylist?: (item: VideoCardItem) => void
   onDownload?: (item: VideoCardItem) => void
   onFocusItem?: (item: VideoCardItem) => void
   onPrefetch?: (item: VideoCardItem) => void
@@ -24,6 +25,7 @@ export function MediaRow({
   queuedIds,
   onPlay,
   onAddToQueue,
+  onSaveToPlaylist,
   onDownload,
   onFocusItem,
   onPrefetch,
@@ -139,7 +141,7 @@ export function MediaRow({
               </div>
             </button>
 
-            {(onAddToQueue || (onDownload && !item.localMediaUrl)) && (
+            {(onAddToQueue || (onSaveToPlaylist && !item.localMediaUrl) || (onDownload && !item.localMediaUrl)) && (
               <div className="media-card-actions">
                 {onAddToQueue && (
                   <button
@@ -163,6 +165,21 @@ export function MediaRow({
                     ) : (
                       <ListPlus size={14} strokeWidth={2.1} />
                     )}
+                  </button>
+                )}
+
+                {onSaveToPlaylist && !item.localMediaUrl && (
+                  <button
+                    type="button"
+                    className="media-card-action-btn glass-surface"
+                    aria-label={`Save ${item.title} to playlist`}
+                    title="Save to playlist"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onSaveToPlaylist(item)
+                    }}
+                  >
+                    <BookmarkPlus size={14} strokeWidth={2.1} />
                   </button>
                 )}
 

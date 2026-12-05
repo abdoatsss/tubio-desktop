@@ -19,6 +19,8 @@ export interface RawFeedNode {
   id?: string
   content_id?: string
   content_type?: string
+  entity_id?: string
+  accessibility_text?: string
   title?: RawTextLike
   description_snippet?: RawTextLike
   author?: {
@@ -27,6 +29,19 @@ export interface RawFeedNode {
   }
   published?: RawTextLike
   thumbnails?: RawThumbnailLike[]
+  thumbnail?: RawThumbnailLike[]
+  thumbnail_view_model?: {
+    image?: RawThumbnailLike[]
+  }
+  overlay_metadata?: {
+    primary_text?: RawTextLike
+    secondary_text?: RawTextLike
+  }
+  on_tap_endpoint?: {
+    payload?: {
+      videoId?: string
+    }
+  }
   content_image?: {
     image?: RawThumbnailLike[]
   }
@@ -127,7 +142,10 @@ export function buildHeroThumbnailUrl(videoId: string, fallbackUrl: string): str
  * Normalizes a parsed youtubei.js feed node into a plain video card.
  * Intentionally omits view counts, badges, and duration chips per Tubio design rules.
  */
-export function mapFeedNodeToCard(node: RawFeedNode): VideoCardItem | null {
+export function mapFeedNodeToCard(
+  node: RawFeedNode,
+  fallbackChannel?: { name?: string; id?: string | null }
+): VideoCardItem | null {
   if (node.type === 'ShortsLockupView' || node.type === 'ReelItem') {
     return null
   }
@@ -141,8 +159,15 @@ export function mapFeedNodeToCard(node: RawFeedNode): VideoCardItem | null {
   if (node.type === 'LockupView') {
     const title = extractText(node.metadata?.title)
     const rows = node.metadata?.metadata?.metadata_rows ?? []
-    const channelName = extractText(rows[0]?.metadata_parts?.[0]?.text) || 'YouTube'
-    const publishedText = extractAgeFromMetadataRows(rows)
+    const firstPart = extractText(rows[0]?.metadata_parts?.[0]?.text)
+    const looksLikeMetricOrAge =
+      /^\d[\d.,]*\s*[KMB]?(?:\s*(?:views?|watching|Aufrufe))?$/i.test(firstPart) ||
+      /\bviews?\b|\bwatching\b|\bAufrufe\b|\bago\b|\bvor\b|streamed|premiered/i.test(firstPart)
+    const channelName =
+      (!looksLikeMetricOrAge ? firstPart : '') || fallbackChannel?.name?.trim() || 'YouTube'
+    const publishedText = extractAgeFromMetadataRows(
+      looksLikeMetricOrAge ? [{} as (typeof rows)[number], ...rows] : rows
+    )
     const thumbnailUrl =
       pickBestThumbnailUrl(node.content_image?.image) ??
       `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
@@ -152,7 +177,7 @@ export function mapFeedNodeToCard(node: RawFeedNode): VideoCardItem | null {
       id: videoId,
       title,
       channelName,
-      channelId: null,
+      channelId: fallbackChannel?.id ?? null,
       publishedText,
       thumbnailUrl,
       heroThumbnailUrl: buildHeroThumbnailUrl(videoId, thumbnailUrl),
@@ -162,7 +187,7 @@ export function mapFeedNodeToCard(node: RawFeedNode): VideoCardItem | null {
 
   const title = extractText(node.title)
   if (!title) return null
-  const channelName = node.author?.name?.trim() || 'YouTube'
+  const channelName = node.author?.name?.trim() || fallbackChannel?.name?.trim() || 'YouTube'
   const publishedText = extractText(node.published) || null
   const thumbnailUrl =
     pickBestThumbnailUrl(node.thumbnails) ?? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
@@ -171,11 +196,43 @@ export function mapFeedNodeToCard(node: RawFeedNode): VideoCardItem | null {
     id: videoId,
     title,
     channelName,
-    channelId: node.author?.id ?? null,
+    channelId: node.author?.id ?? fallbackChannel?.id ?? null,
     publishedText,
     thumbnailUrl,
     heroThumbnailUrl: buildHeroThumbnailUrl(videoId, thumbnailUrl),
     description: extractText(node.description_snippet) || null
+  }
+}
+
+export function mapShortNodeToCard(
+  node: RawFeedNode,
+  fallbackChannel?: { name?: string; id?: string | null }
+): VideoCardItem | null {
+  if (node.type !== 'ShortsLockupView' && node.type !== 'ReelItem') {
+    return mapFeedNodeToCard(node, fallbackChannel)
+  }
+  const rawEntityId = node.entity_id?.startsWith('shorts-shelf-item-')
+    ? node.entity_id.slice('shorts-shelf-item-'.length)
+    : node.entity_id
+  const videoId = node.on_tap_endpoint?.payload?.videoId || node.video_id || node.id || rawEntityId
+  if (!videoId) return null
+
+  const overlayTitle = extractText(node.overlay_metadata?.primary_text)
+  const fallbackA11y = node.accessibility_text?.replace(/,\s*[^,]*views?\s*-\s*play Short$/i, '').trim()
+  const title = overlayTitle || fallbackA11y || 'Short'
+  const thumbnailUrl =
+    pickBestThumbnailUrl(node.thumbnail_view_model?.image ?? node.thumbnail ?? node.thumbnails) ??
+    `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+
+  return {
+    id: videoId,
+    title,
+    channelName: fallbackChannel?.name?.trim() || 'YouTube',
+    channelId: fallbackChannel?.id ?? null,
+    publishedText: null,
+    thumbnailUrl,
+    heroThumbnailUrl: buildHeroThumbnailUrl(videoId, thumbnailUrl),
+    description: null
   }
 }
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   AudioLines,
+  BookmarkPlus,
   Captions,
   Check,
   Download,
@@ -14,6 +15,8 @@ import {
   Pause,
   PictureInPicture2,
   Play,
+  RotateCcw,
+  RotateCw,
   Search,
   SkipForward,
   SlidersHorizontal,
@@ -58,6 +61,8 @@ interface PlayerViewProps {
   onOpenSearchInPip?: () => void
   onExpandFromPip?: () => void
   onDownloadVideo?: (video: VideoCardItem) => void
+  onSaveToPlaylist?: (video: VideoCardItem) => void
+  onOpenChannel?: (channelId: string) => void
   onSelectVideo?: (video: VideoCardItem) => void
   onAddToQueue?: (video: VideoCardItem) => void
   onRemoveFromQueue?: (videoId: string) => void
@@ -76,6 +81,8 @@ export function PlayerView({
   onOpenSearchInPip,
   onExpandFromPip,
   onDownloadVideo,
+  onSaveToPlaylist,
+  onOpenChannel,
   onSelectVideo,
   onAddToQueue,
   onRemoveFromQueue,
@@ -665,6 +672,16 @@ export function PlayerView({
               <button
                 type="button"
                 className="player-pip-btn"
+                aria-label="Rewind 10 seconds"
+                title="Rewind 10s"
+                onClick={() => seekBy(-10)}
+              >
+                <RotateCcw size={13} strokeWidth={2.1} />
+              </button>
+
+              <button
+                type="button"
+                className="player-pip-btn"
                 aria-label={playing ? 'Pause' : 'Play'}
                 onClick={togglePlay}
               >
@@ -673,6 +690,16 @@ export function PlayerView({
                 ) : (
                   <Play size={14} fill="currentColor" strokeWidth={0} />
                 )}
+              </button>
+
+              <button
+                type="button"
+                className="player-pip-btn"
+                aria-label="Forward 10 seconds"
+                title="Forward 10s"
+                onClick={() => seekBy(10)}
+              >
+                <RotateCw size={13} strokeWidth={2.1} />
               </button>
 
               {effectiveQueue.length > 0 && (
@@ -878,10 +905,28 @@ export function PlayerView({
 
         <div className="player-meta-row">
           <div className="player-titles">
-            <p className="player-channel">
-              {meta?.channelName ?? video.channelName}
-              {video.publishedText ? ` · ${video.publishedText}` : ''}
-            </p>
+            {onOpenChannel && (meta?.channelId ?? video.channelId) ? (
+              <button
+                type="button"
+                className="player-channel player-channel--link"
+                onClick={() => {
+                  const cid = meta?.channelId ?? video.channelId
+                  if (!cid) return
+                  if (document.fullscreenElement) {
+                    void document.exitFullscreen().catch(() => undefined)
+                  }
+                  onOpenChannel(cid)
+                }}
+              >
+                {meta?.channelName ?? video.channelName}
+                {video.publishedText ? ` · ${video.publishedText}` : ''}
+              </button>
+            ) : (
+              <p className="player-channel">
+                {meta?.channelName ?? video.channelName}
+                {video.publishedText ? ` · ${video.publishedText}` : ''}
+              </p>
+            )}
             <h1 className="player-title">{meta?.title ?? video.title}</h1>
           </div>
 
@@ -1057,12 +1102,34 @@ export function PlayerView({
                     <SlidersHorizontal size={18} strokeWidth={1.9} />
                   </button>
 
+                  {onSaveToPlaylist && (
+                    <button
+                      type="button"
+                      className="player-icon-btn"
+                      aria-label="Save to playlist"
+                      title="Save to playlist"
+                      onClick={() => {
+                        if (document.fullscreenElement) {
+                          void document.exitFullscreen().catch(() => undefined)
+                        }
+                        onSaveToPlaylist(video)
+                      }}
+                    >
+                      <BookmarkPlus size={18} strokeWidth={1.9} />
+                    </button>
+                  )}
+
                   {onDownloadVideo && (
                     <button
                       type="button"
                       className="player-icon-btn"
                       aria-label="Download video"
-                      onClick={() => onDownloadVideo(video)}
+                      onClick={() => {
+                        if (document.fullscreenElement) {
+                          void document.exitFullscreen().catch(() => undefined)
+                        }
+                        onDownloadVideo(video)
+                      }}
                     >
                       <Download size={18} strokeWidth={1.9} />
                     </button>
@@ -1171,6 +1238,44 @@ export function PlayerView({
               onClick={() => setActiveTab((t) => (t === 'queue' ? null : 'queue'))}
             >
               {effectiveQueue.length > 0 ? `Queue (${effectiveQueue.length})` : 'Queue'}
+            </button>
+          </div>
+
+          <div className="player-transport-row">
+            <button
+              type="button"
+              className="player-skip-btn"
+              aria-label="Rewind 10 seconds"
+              title="Rewind 10s (J)"
+              onClick={() => seekBy(-10)}
+            >
+              <RotateCcw size={20} strokeWidth={1.9} />
+              <span className="player-skip-num">10</span>
+            </button>
+
+            <button
+              type="button"
+              className="player-play-btn"
+              aria-label={playing ? 'Pause' : 'Play'}
+              title={playing ? 'Pause (Space)' : 'Play (Space)'}
+              onClick={togglePlay}
+            >
+              {playing ? (
+                <Pause size={18} fill="currentColor" strokeWidth={0} />
+              ) : (
+                <Play size={18} fill="currentColor" strokeWidth={0} />
+              )}
+            </button>
+
+            <button
+              type="button"
+              className="player-skip-btn"
+              aria-label="Forward 10 seconds"
+              title="Forward 10s (L)"
+              onClick={() => seekBy(10)}
+            >
+              <RotateCw size={20} strokeWidth={1.9} />
+              <span className="player-skip-num">10</span>
             </button>
           </div>
 

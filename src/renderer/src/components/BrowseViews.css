@@ -276,3 +276,140 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+.browse-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.playlist-create-card {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.playlist-create-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.playlist-create-input:focus {
+  outline: none;
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.playlist-create-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.playlist-privacy-pills,
+.playlist-create-submit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.playlist-chip {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.playlist-chip:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--text-primary);
+}
+
+.playlist-chip--active {
+  background: var(--pill-white);
+  color: var(--text-on-white);
+}
+
+.playlist-chip--active:hover {
+  background: var(--pill-white-hover);
+  color: var(--text-on-white);
+}
+
+.playlist-create-error,
+.channel-sub-error {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: #ffb4b4;
+}
+
+.channel-sub-active {
+  padding: 0 20px;
+  height: 40px;
+  font-weight: 600;
+}
+
+.channel-content-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-bottom: 48px;
+}
+
+.channel-toolbar {
+  padding: 0 var(--page-x);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.channel-tabs-row,
+.channel-sorts-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.channel-tab-pill {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.channel-tab-pill--active {
+  background: var(--pill-white);
+  color: var(--text-on-white);
+  font-weight: 600;
+}
+
+.channel-load-more-row {
+  display: flex;
+  justify-content: center;
+  padding: 8px var(--page-x) 0;
+}
+
+.channel-load-more-btn {
+  height: 40px;
+  padding: 0 24px;
+  font-weight: 600;
+}

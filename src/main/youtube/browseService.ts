@@ -1,8 +1,10 @@
+import { randomUUID } from 'crypto'
 import type { Innertube } from 'youtubei.js'
 import {
   extractText,
   mapFeedNodeToCard,
   mapPlaylistSummary,
+  mapShortNodeToCard,
   mapTvTileToCard,
   mapTvTileToPlaylist,
   normalizePlaylistId,
@@ -13,7 +15,10 @@ import {
 } from '@shared/feedMapper'
 import type {
   ChannelPageData,
+  ChannelSortKind,
   ChannelSummary,
+  ChannelTabKind,
+  ChannelTabPage,
   HomeFeedResult,
   HomeFeedSection,
   PlaylistPageData,
@@ -723,33 +728,377 @@ export async function fetchPlaylistDetail(
   throw firstError instanceof Error ? firstError : new Error('Unable to load playlist.')
 }
 
-export async function fetchChannelPage(
-  innertube: Innertube,
+interface ChannelFeedLike {
+  videos?: unknown[]
+  playlists?: unknown[]
+  filters?: string[]
+  has_continuation?: boolean
+  getContinuation?: () => Promise<ChannelFeedLike>
+  applyFilter?: (primaryFilter: string) => Promise<ChannelFeedLike>
+}
+
+interface ChannelTabCacheEntry {
+  feed: ChannelFeedLike
+  channelName: string
   channelId: string
-): Promise<ChannelPageData> {
-  const channel = await innertube.getChannel(channelId)
-  const videos = mapUniqueFeedVideos(channel.videos as unknown as RawFeedNode[])
-  const meta = channel.metadata as unknown as {
+  tab: ChannelTabKind
+  sort: ChannelSortKind
+  availableSorts: ChannelSortKind[]
+}
+
+const channelTabCache = new Map<string, ChannelTabCacheEntry>()
+
+function storeChannelContinuation(entry: ChannelTabCacheEntry): string | null {
+  if (!entry.feed.has_continuation || typeof entry.feed.getContinuation !== 'function') {
+    return null
+  }
+  const token = randomUUID()
+  channelTabCache.set(token, entry)
+  if (channelTabCache.size > 24) {
+    const oldest = channelTabCache.keys().next().value
+    if (oldest) channelTabCache.delete(oldest)
+  }
+  return token
+}
+
+function parseAvailableSorts(filters: string[] | undefined): ChannelSortKind[] {
+  const out: ChannelSortKind[] = []
+  for (const raw of filters ?? []) {
+    const lower = raw.trim().toLowerCase()
+    if (lower === 'latest' && !out.includes('latest')) out.push('latest')
+    else if (lower === 'popular' && !out.includes('popular')) out.push('popular')
+    else if (lower === 'oldest' && !out.includes('oldest')) out.push('oldest')
+  }
+  return out
+}
+
+function toYoutubeSortLabel(sort: ChannelSortKind): string {
+  if (sort === 'popular') return 'Popular'
+  if (sort === 'oldest') return 'Oldest'
+  return 'Latest'
+}
+
+export interface TvSubscribeState {
+  subscribed: boolean
+  subscribeParams?: string
+  unsubscribeParams?: string
+}
+
+/**
+ * Finds the first `subscribeButtonRenderer` inside a TV `/browse` channel payload.
+ */
+export function extractTvSubscribeState(raw: unknown): TvSubscribeState | null {
+  const queue: unknown[] = [raw]
+  const seen = new Set<unknown>()
+  let steps = 0
+
+  while (queue.length > 0 && steps < 4000) {
+    const current = queue.shift()
+    steps += 1
+    if (!current || typeof current !== 'object' || seen.has(current)) continue
+    seen.add(current)
+
+    if (Array.isArray(current)) {
+      for (const item of current) queue.push(item)
+      continue
+    }
+
+    const record = current as Record<string, unknown>
+    const subBtn = record.subscribeButtonRenderer as
+      | {
+          subscribed?: boolean
+          subscribeEndpoint?: { params?: string }
+          unsubscribeEndpoint?: { params?: string }
+          onSubscribeEndpoints?: Array<{ subscribeEndpoint?: { params?: string } }>
+          onUnsubscribeEndpoints?: Array<{
+            unsubscribeEndpoint?: { params?: string }
+            signalServiceEndpoint?: { actions?: Array<{ openPopupAction?: unknown }> }
+          }>
+        }
+      | undefined
+    if (subBtn && typeof subBtn.subscribed === 'boolean') {
+      return {
+        subscribed: subBtn.subscribed,
+        subscribeParams:
+          subBtn.subscribeEndpoint?.params ||
+          subBtn.onSubscribeEndpoints?.[0]?.subscribeEndpoint?.params,
+        unsubscribeParams:
+          subBtn.unsubscribeEndpoint?.params ||
+          subBtn.onUnsubscribeEndpoints?.[0]?.unsubscribeEndpoint?.params
+      }
+    }
+
+    for (const value of Object.values(record)) {
+      if (value && typeof value === 'object') queue.push(value)
+    }
+  }
+
+  return null
+}
+
+function readChannelHeaderInfo(channel: {
+  metadata?: unknown
+  header?: unknown
+}): {
+  name: string
+  handle: string | null
+  subscriberText: string | null
+  avatarUrl: string
+  bannerUrl: string | null
+  description: string | null
+  isSubscribed: boolean
+} {
+  const meta = (channel.metadata ?? {}) as {
     title?: string
     vanity_channel_url?: string
     description?: string
     avatar?: RawThumbnailLike[]
   }
-  const header = channel.header as unknown as {
+  const header = (channel.header ?? {}) as {
+    page_title?: string
     banner?: RawThumbnailLike[]
     author?: { name?: string }
+    subscribers?: { toString?: () => string; text?: string }
     subscribe_button?: { subscribed?: boolean }
+    content?: {
+      title?: { text?: { toString?: () => string; text?: string } }
+      banner?: { image?: RawThumbnailLike[] }
+      image?: { avatar?: { image?: RawThumbnailLike[] } }
+      metadata?: {
+        metadata_rows?: Array<{
+          metadata_parts?: Array<{ text?: { toString?: () => string; text?: string } }>
+        }>
+      }
+    }
   }
+
+  const rows = header.content?.metadata?.metadata_rows ?? []
+  const metaParts = rows
+    .flatMap((row) => row.metadata_parts ?? [])
+    .map((part) => extractText(part.text))
+    .filter((s) => s.length > 0)
+
+  const handleFromRows = metaParts.find((part) => part.startsWith('@')) ?? null
+  const subscriberFromRows =
+    metaParts.find((part) => /\bsubscriber|\bsubscribers\b|\bAbo/i.test(part)) ?? null
+
+  const rawHandle = meta.vanity_channel_url?.trim() || null
+  const handle =
+    handleFromRows ||
+    (rawHandle ? rawHandle.replace(/^https?:\/\/(?:www\.)?youtube\.com\/?/i, '') : null)
+
+  return {
+    name: meta.title || header.author?.name || extractText(header.content?.title?.text) || header.page_title || 'Channel',
+    handle,
+    subscriberText: subscriberFromRows || extractText(header.subscribers) || null,
+    avatarUrl:
+      pickBestThumbnailUrl(meta.avatar ?? header.content?.image?.avatar?.image) ?? '',
+    bannerUrl: pickBestThumbnailUrl(header.banner ?? header.content?.banner?.image) ?? null,
+    description: meta.description ?? null,
+    isSubscribed: Boolean(header.subscribe_button?.subscribed)
+  }
+}
+
+function buildChannelTabPage(options: {
+  feed: ChannelFeedLike
+  channelId: string
+  channelName: string
+  tab: ChannelTabKind
+  sort: ChannelSortKind
+  availableSorts: ChannelSortKind[]
+}): ChannelTabPage {
+  const { feed, channelId, channelName, tab, sort, availableSorts } = options
+  const fallbackChannel = { name: channelName, id: channelId }
+
+  if (tab === 'playlists') {
+    const rawLists = (feed.playlists ?? feed.videos ?? []) as unknown as Array<
+      Parameters<typeof mapPlaylistSummary>[0]
+    >
+    const seen = new Set<string>()
+    const playlists: PlaylistSummary[] = []
+    for (const node of rawLists) {
+      const mapped = mapPlaylistSummary(node)
+      if (mapped && !seen.has(mapped.id)) {
+        seen.add(mapped.id)
+        playlists.push(mapped)
+      }
+    }
+    const continuationToken = storeChannelContinuation({
+      feed,
+      channelId,
+      channelName,
+      tab,
+      sort,
+      availableSorts
+    })
+    return {
+      tab,
+      sort,
+      items: [],
+      playlists,
+      hasMore: Boolean(continuationToken),
+      continuationToken,
+      availableSorts
+    }
+  }
+
+  const rawNodes = (feed.videos ?? []) as RawFeedNode[]
+  const items =
+    tab === 'shorts'
+      ? mapUniqueShortVideos(rawNodes, fallbackChannel)
+      : mapUniqueFeedVideos(rawNodes, fallbackChannel)
+
+  const continuationToken = storeChannelContinuation({
+    feed,
+    channelId,
+    channelName,
+    tab,
+    sort,
+    availableSorts
+  })
+
+  return {
+    tab,
+    sort,
+    items,
+    playlists: [],
+    hasMore: Boolean(continuationToken),
+    continuationToken,
+    availableSorts
+  }
+}
+
+export async function fetchChannelPage(
+  publicClient: Innertube,
+  channelId: string,
+  signedInClient?: Innertube
+): Promise<ChannelPageData> {
+  const tvPromise =
+    signedInClient?.session.logged_in
+      ? signedInClient.actions
+          .execute('/browse', { browseId: channelId, client: 'TV' })
+          .then((res) => res.data)
+          .catch(() => null)
+      : Promise.resolve(null)
+
+  const [channel, tvRaw] = await Promise.all([publicClient.getChannel(channelId), tvPromise])
+
+  const headerInfo = readChannelHeaderInfo(channel)
+  const tvSub = tvRaw ? extractTvSubscribeState(tvRaw) : null
+  const isSubscribed = tvSub ? tvSub.subscribed : headerInfo.isSubscribed
+
+  const availableTabs: ChannelTabKind[] = []
+  if (channel.has_videos || (channel.videos?.length ?? 0) > 0) availableTabs.push('videos')
+  if (channel.has_shorts) availableTabs.push('shorts')
+  if (channel.has_live_streams) availableTabs.push('live')
+  if (channel.has_playlists) availableTabs.push('playlists')
+  if (availableTabs.length === 0) availableTabs.push('videos')
+
+  let videosPage: ChannelTabPage | null = null
+  if (channel.has_videos) {
+    try {
+      const videosTab = (await channel.getVideos()) as unknown as ChannelFeedLike
+      const availableSorts = parseAvailableSorts(videosTab.filters)
+      videosPage = buildChannelTabPage({
+        feed: videosTab,
+        channelId,
+        channelName: headerInfo.name,
+        tab: 'videos',
+        sort: availableSorts[0] ?? 'latest',
+        availableSorts
+      })
+    } catch {
+      videosPage = null
+    }
+  }
+
+  const fallbackVideos =
+    videosPage && videosPage.items.length > 0
+      ? videosPage.items
+      : mapUniqueFeedVideos((channel.videos ?? []) as unknown as RawFeedNode[], {
+          name: headerInfo.name,
+          id: channelId
+        })
+
+  const finalVideos =
+    fallbackVideos.length > 0 || !tvRaw
+      ? fallbackVideos
+      : extractTvBrowseSections(tvRaw as RawTvBrowseResponse, headerInfo.name).flatMap((s) => s.items)
+
   return {
     id: channelId,
-    name: meta.title ?? header?.author?.name ?? 'Channel',
-    handle: meta.vanity_channel_url ?? null,
-    avatarUrl: pickBestThumbnailUrl(meta.avatar) ?? '',
-    bannerUrl: pickBestThumbnailUrl(header?.banner) ?? null,
-    description: meta.description ?? null,
-    isSubscribed: Boolean(header?.subscribe_button?.subscribed),
-    videos
+    name: headerInfo.name,
+    handle: headerInfo.handle,
+    subscriberText: headerInfo.subscriberText,
+    avatarUrl: headerInfo.avatarUrl,
+    bannerUrl: headerInfo.bannerUrl,
+    description: headerInfo.description,
+    isSubscribed,
+    availableTabs,
+    videos: finalVideos,
+    videosContinuationToken: videosPage?.continuationToken ?? null,
+    videosHasMore: Boolean(videosPage?.hasMore),
+    availableSorts: videosPage?.availableSorts ?? []
   }
+}
+
+export async function fetchChannelTab(
+  publicClient: Innertube,
+  req: {
+    channelId: string
+    tab: ChannelTabKind
+    sort?: ChannelSortKind
+    continuationToken?: string | null
+  }
+): Promise<ChannelTabPage> {
+  if (req.continuationToken) {
+    const cached = channelTabCache.get(req.continuationToken)
+    if (!cached || typeof cached.feed.getContinuation !== 'function') {
+      throw new Error('Channel page session expired. Reload the channel tab to fetch more videos.')
+    }
+    const nextFeed = await cached.feed.getContinuation()
+    channelTabCache.delete(req.continuationToken)
+    return buildChannelTabPage({
+      feed: nextFeed,
+      channelId: cached.channelId,
+      channelName: cached.channelName,
+      tab: cached.tab,
+      sort: cached.sort,
+      availableSorts: cached.availableSorts
+    })
+  }
+
+  const channel = await publicClient.getChannel(req.channelId)
+  const headerInfo = readChannelHeaderInfo(channel)
+  const sort = req.sort ?? 'latest'
+
+  let feed: ChannelFeedLike
+  if (req.tab === 'shorts') {
+    feed = (await channel.getShorts()) as unknown as ChannelFeedLike
+  } else if (req.tab === 'live') {
+    feed = (await channel.getLiveStreams()) as unknown as ChannelFeedLike
+  } else if (req.tab === 'playlists') {
+    feed = (await channel.getPlaylists()) as unknown as ChannelFeedLike
+  } else {
+    feed = (await channel.getVideos()) as unknown as ChannelFeedLike
+  }
+
+  const availableSorts = req.tab === 'videos' ? parseAvailableSorts(feed.filters) : []
+  if (req.tab === 'videos' && sort !== 'latest' && typeof feed.applyFilter === 'function') {
+    const wantedLabel = toYoutubeSortLabel(sort)
+    if ((feed.filters ?? []).some((f) => f.toLowerCase() === wantedLabel.toLowerCase())) {
+      feed = await feed.applyFilter(wantedLabel)
+    }
+  }
+
+  return buildChannelTabPage({
+    feed,
+    channelId: req.channelId,
+    channelName: headerInfo.name,
+    tab: req.tab,
+    sort,
+    availableSorts
+  })
 }
 
 export async function toggleChannelSubscribe(
@@ -760,12 +1109,127 @@ export async function toggleChannelSubscribe(
   if (!innertube.session.logged_in) {
     throw new Error('Sign in with Google to subscribe to channels.')
   }
-  if (subscribe) {
-    await innertube.interact.subscribe(channelId)
-    return true
+
+  let customParams: string | undefined
+  try {
+    const tvRes = await innertube.actions.execute('/browse', {
+      browseId: channelId,
+      client: 'TV'
+    })
+    const subState = extractTvSubscribeState(tvRes.data)
+    customParams = subscribe ? subState?.subscribeParams : subState?.unsubscribeParams
+  } catch {
+    // Fall back to standard TV subscription params
   }
-  await innertube.interact.unsubscribe(channelId)
-  return false
+
+  const endpoint = subscribe ? '/subscription/subscribe' : '/subscription/unsubscribe'
+  const params = customParams || (subscribe ? 'EgIIAhgA' : 'CgIIAhgA')
+  try {
+    await innertube.actions.execute(endpoint, {
+      channelIds: [channelId],
+      params,
+      client: 'TV'
+    })
+    return subscribe
+  } catch (tvErr) {
+    if (subscribe) {
+      await innertube.interact.subscribe(channelId).catch(() => {
+        throw tvErr
+      })
+      return true
+    }
+    await innertube.interact.unsubscribe(channelId).catch(() => {
+      throw tvErr
+    })
+    return false
+  }
+}
+
+export async function createUserPlaylist(
+  innertube: Innertube,
+  req: {
+    title: string
+    videoIds?: string[]
+    privacy?: 'PRIVATE' | 'UNLISTED' | 'PUBLIC'
+  }
+): Promise<PlaylistSummary> {
+  if (!innertube.session.logged_in) {
+    throw new Error('Sign in with Google to create playlists.')
+  }
+  const title = req.title.trim()
+  if (!title) {
+    throw new Error('Enter a playlist name.')
+  }
+  const privacyStatus = req.privacy ?? 'PRIVATE'
+  const videoIds = (req.videoIds ?? []).filter((id) => id.trim().length > 0)
+
+  let playlistId: string | undefined
+  try {
+    const tvRes = await innertube.actions.execute('/playlist/create', {
+      title,
+      ...(videoIds.length > 0 ? { videoIds } : {}),
+      privacyStatus,
+      client: 'TV'
+    })
+    playlistId = (tvRes.data as { playlistId?: string })?.playlistId
+  } catch {
+    const webRes = await innertube.playlist.create(title, videoIds, privacyStatus)
+    playlistId = webRes.playlist_id
+  }
+
+  if (!playlistId) {
+    throw new Error('YouTube did not return a playlist ID.')
+  }
+
+  const privacyLabel =
+    privacyStatus === 'PUBLIC' ? 'Public' : privacyStatus === 'UNLISTED' ? 'Unlisted' : 'Private'
+  const firstVideoId = videoIds[0]
+  return {
+    id: normalizePlaylistId(playlistId) ?? playlistId,
+    title,
+    subtitle: firstVideoId ? `${privacyLabel} · 1 video` : privacyLabel,
+    thumbnailUrl: firstVideoId ? `https://i.ytimg.com/vi/${firstVideoId}/hqdefault.jpg` : ''
+  }
+}
+
+export async function addVideoToUserPlaylist(
+  innertube: Innertube,
+  playlistId: string,
+  videoId: string
+): Promise<void> {
+  if (!innertube.session.logged_in) {
+    throw new Error('Sign in with Google to save videos to playlists.')
+  }
+  const cleanId = normalizePlaylistId(playlistId) ?? playlistId
+  try {
+    await innertube.actions.execute('/browse/edit_playlist', {
+      playlistId: cleanId,
+      actions: [{ action: 'ACTION_ADD_VIDEO', addedVideoId: videoId }],
+      client: 'TV'
+    })
+  } catch {
+    await innertube.playlist.addVideos(cleanId, [videoId])
+  }
+}
+
+export async function removeVideoFromUserPlaylist(
+  innertube: Innertube,
+  playlistId: string,
+  videoId: string
+): Promise<void> {
+  if (!innertube.session.logged_in) {
+    throw new Error('Sign in with Google to edit playlists.')
+  }
+  const cleanId = normalizePlaylistId(playlistId) ?? playlistId
+  try {
+    await innertube.actions.execute('/browse/edit_playlist', {
+      playlistId: cleanId,
+      actions: [{ action: 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', removedVideoId: videoId }],
+      client: 'TV'
+    })
+  } catch {
+    await innertube.playlist.removeVideos(cleanId, [videoId])
+  }
 }
 
 export async function searchYouTubeContent(
@@ -806,11 +1270,30 @@ export async function searchYouTubeContent(
   return { query, videos, channels, playlists }
 }
 
-export function mapUniqueFeedVideos(nodes: RawFeedNode[]): VideoCardItem[] {
+export function mapUniqueFeedVideos(
+  nodes: RawFeedNode[],
+  fallbackChannel?: { name?: string; id?: string | null }
+): VideoCardItem[] {
   const seen = new Set<string>()
   const cards: VideoCardItem[] = []
   for (const node of nodes) {
-    const card = mapFeedNodeToCard(node)
+    const card = mapFeedNodeToCard(node, fallbackChannel)
+    if (card && !seen.has(card.id)) {
+      seen.add(card.id)
+      cards.push(card)
+    }
+  }
+  return cards
+}
+
+export function mapUniqueShortVideos(
+  nodes: RawFeedNode[],
+  fallbackChannel?: { name?: string; id?: string | null }
+): VideoCardItem[] {
+  const seen = new Set<string>()
+  const cards: VideoCardItem[] = []
+  for (const node of nodes) {
+    const card = mapShortNodeToCard(node, fallbackChannel)
     if (card && !seen.has(card.id)) {
       seen.add(card.id)
       cards.push(card)

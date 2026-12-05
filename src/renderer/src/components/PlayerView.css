@@ -149,6 +149,21 @@
   background: #000000;
 }
 
+.player-video::cue {
+  text-align: center;
+  background-color: rgba(10, 11, 14, 0.78);
+  color: #ffffff;
+  font-family: var(--font-sans);
+}
+
+.player-video::-webkit-media-text-track-container {
+  text-align: center;
+}
+
+.player-video::-webkit-media-text-track-display {
+  text-align: center !important;
+}
+
 .player-center-status {
   position: absolute;
   inset: 0;

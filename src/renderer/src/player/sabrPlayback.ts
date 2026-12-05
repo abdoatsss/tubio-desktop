@@ -37,7 +37,40 @@ export async function attachSabrPlayback(options: {
       { role: 'main', codec: 'opus' },
       { role: 'main' },
       { codec: 'opus' }
-    ]
+    ],
+    mediaSource: {
+      modifyCueCallback: (cue: shaka.text.Cue) => {
+        const centerCue = (c: shaka.text.Cue): void => {
+          c.position = null
+          c.positionAlign = shaka.text.Cue.positionAlign.AUTO
+          c.size = 0
+          c.textAlign = shaka.text.Cue.textAlign.CENTER
+          c.line = null
+          c.lineAlign = shaka.text.Cue.lineAlign.START
+          if (c.region) c.region.id = ''
+          for (const nested of c.nestedCues) centerCue(nested)
+        }
+        while (
+          cue.nestedCues.length >= 2 &&
+          !cue.nestedCues[0]!.lineBreak &&
+          cue.nestedCues[0]!.nestedCues.length === 0 &&
+          cue.nestedCues[0]!.payload.trim() === '' &&
+          cue.nestedCues[1]!.lineBreak
+        ) {
+          cue.nestedCues.splice(0, 2)
+        }
+        while (
+          cue.nestedCues.length >= 2 &&
+          !cue.nestedCues[cue.nestedCues.length - 1]!.lineBreak &&
+          cue.nestedCues[cue.nestedCues.length - 1]!.nestedCues.length === 0 &&
+          cue.nestedCues[cue.nestedCues.length - 1]!.payload.trim() === '' &&
+          cue.nestedCues[cue.nestedCues.length - 2]!.lineBreak
+        ) {
+          cue.nestedCues.splice(cue.nestedCues.length - 2, 2)
+        }
+        centerCue(cue)
+      }
+    }
   })
 
   const onPlayerError = (event: Event): void => {

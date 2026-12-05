@@ -538,23 +538,36 @@ export function PlaylistsView({
   profileId: string
   onOpenPlaylist: (playlistId: string) => void
 }): React.JSX.Element {
-  const [playlists, setPlaylists] = useState<PlaylistSummary[]>([])
-  const [loading, setLoading] = useState(true)
+  const [state, setState] = useState<{
+    key: string
+    playlists: PlaylistSummary[]
+    error: string | null
+  }>({ key: '', playlists: [], error: null })
 
   useEffect(() => {
     let cancelled = false
     void window.tubio
       .getPlaylists(profileId)
       .then((res) => {
-        if (!cancelled) setPlaylists(res)
+        if (!cancelled) setState({ key: profileId, playlists: res, error: null })
       })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
+      .catch((err) => {
+        if (!cancelled) {
+          setState({
+            key: profileId,
+            playlists: [],
+            error: err instanceof Error ? err.message : 'Unable to load playlists.'
+          })
+        }
       })
     return () => {
       cancelled = true
     }
   }, [profileId])
+
+  const loading = state.key !== profileId
+  const playlists = loading ? [] : state.playlists
+  const error = loading ? null : state.error
 
   return (
     <div className="browse-page calm-scroll view-fade">
@@ -562,7 +575,8 @@ export function PlaylistsView({
         <h1 className="browse-heading">Playlists</h1>
       </div>
       {loading && <div className="browse-status">Loading playlists…</div>}
-      {!loading && playlists.length === 0 && (
+      {!loading && error && <div className="browse-status">{error}</div>}
+      {!loading && !error && playlists.length === 0 && (
         <div className="browse-status">Sign in with Google to access your YouTube playlists.</div>
       )}
       <div className="playlist-grid playlist-grid--padded">
@@ -600,23 +614,37 @@ export function PlaylistDetailView({
   onPlay: (item: VideoCardItem) => void
   onAddToQueue?: (item: VideoCardItem) => void
 }): React.JSX.Element {
-  const [data, setData] = useState<PlaylistPageData | null>(null)
-  const [loading, setLoading] = useState(true)
+  const requestKey = `${profileId}:${playlistId}`
+  const [state, setState] = useState<{
+    key: string
+    data: PlaylistPageData | null
+    error: string | null
+  }>({ key: '', data: null, error: null })
 
   useEffect(() => {
     let cancelled = false
     void window.tubio
       .getPlaylistDetail(profileId, playlistId)
       .then((res) => {
-        if (!cancelled) setData(res)
+        if (!cancelled) setState({ key: requestKey, data: res, error: null })
       })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
+      .catch((err) => {
+        if (!cancelled) {
+          setState({
+            key: requestKey,
+            data: null,
+            error: err instanceof Error ? err.message : 'Unable to load playlist.'
+          })
+        }
       })
     return () => {
       cancelled = true
     }
-  }, [playlistId, profileId])
+  }, [playlistId, profileId, requestKey])
+
+  const loading = state.key !== requestKey
+  const data = loading ? null : state.data
+  const error = loading ? null : state.error
 
   return (
     <div className="browse-page calm-scroll view-fade">
@@ -649,8 +677,12 @@ export function PlaylistDetailView({
       </div>
 
       {loading && <div className="browse-status">Loading playlist…</div>}
+      {!loading && error && <div className="browse-status">{error}</div>}
+      {!loading && !error && data && data.items.length === 0 && (
+        <div className="browse-status">This playlist has no videos yet.</div>
+      )}
 
-      {data && (
+      {data && data.items.length > 0 && (
         <div className="browse-video-grid">
           {data.items.map((item) => (
             <div key={item.id} className="media-card-slot">

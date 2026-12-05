@@ -4,6 +4,8 @@ import {
   mapFeedNodeToCard,
   mapPlaylistSummary,
   mapTvTileToCard,
+  mapTvTileToPlaylist,
+  normalizePlaylistId,
   pickBestThumbnailUrl,
   type RawFeedNode,
   type RawThumbnailLike,
@@ -66,11 +68,39 @@ type RawTvSectionEntry = {
   }
 }
 
+interface RawTvTwoColumnRenderer {
+  leftColumn?: {
+    entityMetadataRenderer?: {
+      title?: RawTvText
+      bylines?: Array<{
+        lineRenderer?: {
+          items?: Array<{
+            lineItemRenderer?: {
+              text?: RawTvText
+            }
+          }>
+        }
+      }>
+    }
+  }
+  rightColumn?: {
+    playlistVideoListRenderer?: {
+      contents?: Array<{ tileRenderer?: RawTvTileRenderer }>
+      continuations?: Array<{
+        nextContinuationData?: {
+          continuation?: string
+        }
+      }>
+    }
+  }
+}
+
 interface RawTvSurface {
   content?: {
     sectionListRenderer?: { contents?: RawTvSectionEntry[] }
     /** Library pages (liked songs, recently played) hold a bare grid. */
     gridRenderer?: RawTvSectionEntry['gridRenderer']
+    twoColumnRenderer?: RawTvTwoColumnRenderer
   }
 }
 
@@ -88,19 +118,18 @@ interface RawTvBrowseResponse {
             }
           }>
         }
-        tvSurfaceContentRenderer?: {
-          content?: {
-            sectionListRenderer?: {
-              contents?: Array<{
-                shelfRenderer?: RawTvShelfRenderer
-                gridRenderer?: {
-                  items?: Array<{ tileRenderer?: RawTvTileRenderer }>
-                }
-              }>
-            }
-          }
-        }
+        tvSurfaceContentRenderer?: RawTvSurface
       }
+    }
+  }
+  continuationContents?: {
+    playlistVideoListContinuation?: {
+      contents?: Array<{ tileRenderer?: RawTvTileRenderer }>
+      continuations?: Array<{
+        nextContinuationData?: {
+          continuation?: string
+        }
+      }>
     }
   }
 }
@@ -144,6 +173,114 @@ function readTvSurfaceEntries(raw: RawTvBrowseResponse): RawTvSectionEntry[] {
   )
   const tab = withContent.find((t) => t.tabRenderer?.selected) ?? withContent[0]
   return fromSurface(tab?.tabRenderer?.content?.tvSurfaceContentRenderer)
+}
+
+function collectTvTiles(entries: RawTvSectionEntry[]): RawTvTileRenderer[] {
+  const tiles: RawTvTileRenderer[] = []
+  for (const entry of entries) {
+    const rawItems = entry.shelfRenderer
+      ? [
+          ...(entry.shelfRenderer.content?.horizontalListRenderer?.items ?? []),
+          ...(entry.shelfRenderer.content?.gridRenderer?.items ?? [])
+        ]
+      : entry.gridRenderer?.items ?? []
+    for (const item of rawItems) {
+      if (item.tileRenderer) tiles.push(item.tileRenderer)
+    }
+  }
+  return tiles
+}
+
+export function extractTvBrowsePlaylists(raw: RawTvBrowseResponse): PlaylistSummary[] {
+  const seen = new Set<string>()
+  const playlists: PlaylistSummary[] = []
+  const addTiles = (tiles: RawTvTileRenderer[]): void => {
+    for (const tile of tiles) {
+      const mapped = mapTvTileToPlaylist(tile)
+      if (mapped && !seen.has(mapped.id)) {
+        seen.add(mapped.id)
+        playlists.push(mapped)
+      }
+    }
+  }
+
+  addTiles(collectTvTiles(readTvSurfaceEntries(raw)))
+
+  if (playlists.length === 0) {
+    const tabs = (raw.contents?.tvBrowseRenderer?.content?.tvSecondaryNavRenderer?.sections ?? []).flatMap(
+      (sec) => sec.tvSecondaryNavSectionRenderer?.tabs ?? []
+    )
+    for (const tab of tabs) {
+      const surface = tab.tabRenderer?.content?.tvSurfaceContentRenderer
+      const list = surface?.content?.sectionListRenderer?.contents ?? []
+      const grid = surface?.content?.gridRenderer
+      const entries = grid?.items?.length ? [...list, { gridRenderer: grid }] : list
+      addTiles(collectTvTiles(entries))
+    }
+  }
+
+  return playlists
+}
+
+export function extractTvPlaylistDetail(
+  raw: RawTvBrowseResponse,
+  playlistId: string
+): { data: PlaylistPageData; nextContinuation?: string } | null {
+  const cleanId = normalizePlaylistId(playlistId) ?? playlistId
+  const twoColumn = raw.contents?.tvBrowseRenderer?.content?.tvSurfaceContentRenderer?.content?.twoColumnRenderer
+  if (twoColumn) {
+    const meta = twoColumn.leftColumn?.entityMetadataRenderer
+    const title = readTvText(meta?.title) || 'Playlist'
+    const bylineTexts = (meta?.bylines ?? [])
+      .flatMap((line) => (line.lineRenderer?.items ?? []).map((item) => readTvText(item.lineItemRenderer?.text)))
+      .filter((s) => s.length > 0)
+    const subtitle = bylineTexts[0] || 'YouTube'
+
+    const list = twoColumn.rightColumn?.playlistVideoListRenderer
+    const seen = new Set<string>()
+    const items: VideoCardItem[] = []
+    for (const entry of list?.contents ?? []) {
+      if (!entry.tileRenderer) continue
+      const card = mapTvTileToCard(entry.tileRenderer)
+      if (card && !seen.has(card.id)) {
+        seen.add(card.id)
+        items.push(card)
+      }
+    }
+
+    return {
+      data: {
+        id: cleanId,
+        title,
+        subtitle,
+        thumbnailUrl: items[0]?.thumbnailUrl ?? null,
+        items
+      },
+      nextContinuation: list?.continuations?.[0]?.nextContinuationData?.continuation
+    }
+  }
+
+  const sections = extractTvBrowseSections(raw, 'Playlist')
+  const seen = new Set<string>()
+  const items: VideoCardItem[] = []
+  for (const sec of sections) {
+    for (const item of sec.items) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id)
+        items.push(item)
+      }
+    }
+  }
+  if (items.length === 0) return null
+  return {
+    data: {
+      id: cleanId,
+      title: sections[0]?.title || 'Playlist',
+      subtitle: 'YouTube',
+      thumbnailUrl: items[0]?.thumbnailUrl ?? null,
+      items
+    }
+  }
 }
 
 export function extractTvBrowseSections(
@@ -384,44 +521,206 @@ export async function fetchHistoryVideos(innertube: Innertube): Promise<VideoCar
 
 export async function fetchUserPlaylists(innertube: Innertube): Promise<PlaylistSummary[]> {
   if (!innertube.session.logged_in) return []
-  const mapped: PlaylistSummary[] = [
-    {
-      id: 'WL',
-      title: 'Watch Later',
-      subtitle: 'Saved videos',
-      thumbnailUrl: ''
+
+  const byId = new Map<string, PlaylistSummary>([
+    [
+      'WL',
+      {
+        id: 'WL',
+        title: 'Watch Later',
+        subtitle: 'Saved videos',
+        thumbnailUrl: ''
+      }
+    ]
+  ])
+
+  const mergeList = (items: PlaylistSummary[]): void => {
+    for (const item of items) {
+      const existing = byId.get(item.id)
+      if (!existing) {
+        byId.set(item.id, item)
+      } else {
+        byId.set(item.id, {
+          ...existing,
+          title: item.title || existing.title,
+          subtitle: item.subtitle !== 'Playlist' ? item.subtitle : existing.subtitle,
+          thumbnailUrl: item.thumbnailUrl || existing.thumbnailUrl
+        })
+      }
     }
-  ]
+  }
+
+  const browseTvPlaylists = async (browseId: string): Promise<void> => {
+    try {
+      const tvRes = await innertube.actions.execute('/browse', {
+        browseId,
+        client: 'TV'
+      })
+      mergeList(extractTvBrowsePlaylists(tvRes.data as RawTvBrowseResponse))
+    } catch {
+      // Try next library endpoint
+    }
+  }
+
+  await browseTvPlaylists('FEplaylist_aggregation')
+  if (byId.size <= 1 || !byId.has('LL')) {
+    await browseTvPlaylists('FElibrary')
+  }
+  if (byId.size <= 1) {
+    await browseTvPlaylists('FEmy_youtube')
+  }
+
   try {
     const feed = await innertube.getPlaylists()
     const lists = (feed.playlists ?? []) as unknown as Array<Parameters<typeof mapPlaylistSummary>[0]>
-    const seen = new Set<string>(['WL'])
-    for (const node of lists) {
-      const item = mapPlaylistSummary(node)
-      if (item && !seen.has(item.id)) {
-        seen.add(item.id)
-        mapped.push(item)
+    mergeList(lists.map(mapPlaylistSummary).filter((p): p is PlaylistSummary => p !== null))
+  } catch {
+    // WEB playlist endpoint rejects TV OAuth2 tokens
+  }
+
+  return Array.from(byId.values())
+}
+
+async function fetchTvPlaylistDetail(
+  innertube: Innertube,
+  playlistId: string
+): Promise<PlaylistPageData | null> {
+  const cleanId = normalizePlaylistId(playlistId) ?? playlistId
+  const browseId = playlistId.startsWith('VL') ? playlistId : `VL${cleanId}`
+  const res = await innertube.actions.execute('/browse', {
+    browseId,
+    client: 'TV'
+  })
+  const parsed = extractTvPlaylistDetail(res.data as RawTvBrowseResponse, cleanId)
+  if (!parsed) return null
+
+  const seen = new Set(parsed.data.items.map((i) => i.id))
+  let continuation = parsed.nextContinuation
+  for (let page = 0; page < 2 && continuation; page += 1) {
+    try {
+      const nextRes = await innertube.actions.execute('/browse', {
+        continuation,
+        client: 'TV'
+      })
+      const cont = (nextRes.data as RawTvBrowseResponse).continuationContents?.playlistVideoListContinuation
+      for (const entry of cont?.contents ?? []) {
+        if (!entry.tileRenderer) continue
+        const card = mapTvTileToCard(entry.tileRenderer)
+        if (card && !seen.has(card.id)) {
+          seen.add(card.id)
+          parsed.data.items.push(card)
+        }
+      }
+      continuation = cont?.continuations?.[0]?.nextContinuationData?.continuation
+    } catch {
+      break
+    }
+  }
+
+  if (!parsed.data.thumbnailUrl && parsed.data.items[0]?.thumbnailUrl) {
+    parsed.data.thumbnailUrl = parsed.data.items[0].thumbnailUrl
+  }
+  return parsed.data
+}
+
+interface RawNextPlaylistResponse {
+  contents?: {
+    twoColumnWatchNextResults?: {
+      playlist?: {
+        playlist?: {
+          title?: string
+          ownerName?: { simpleText?: string; runs?: Array<{ text?: string }> }
+          contents?: Array<{
+            playlistPanelVideoRenderer?: {
+              videoId?: string
+              title?: { simpleText?: string; runs?: Array<{ text?: string }> }
+              longBylineText?: { simpleText?: string; runs?: Array<{ text?: string }> }
+              shortBylineText?: { simpleText?: string; runs?: Array<{ text?: string }> }
+              thumbnail?: { thumbnails?: RawThumbnailLike[] }
+            }
+          }>
+        }
       }
     }
-  } catch {
-    // Return Watch Later even if WEB playlist endpoint rejects TV OAuth
   }
-  return mapped
+}
+
+async function fetchNextMixPlaylistDetail(
+  innertube: Innertube,
+  playlistId: string
+): Promise<PlaylistPageData | null> {
+  const res = await innertube.actions.execute('/next', { playlistId })
+  const pl = (res.data as RawNextPlaylistResponse).contents?.twoColumnWatchNextResults?.playlist?.playlist
+  if (!pl?.contents?.length) return null
+
+  const seen = new Set<string>()
+  const items: VideoCardItem[] = []
+  for (const entry of pl.contents) {
+    const vr = entry.playlistPanelVideoRenderer
+    const videoId = vr?.videoId
+    const title = extractText(vr?.title)
+    if (!videoId || !title || seen.has(videoId)) continue
+    seen.add(videoId)
+    const thumbnailUrl =
+      pickBestThumbnailUrl(vr?.thumbnail?.thumbnails) ?? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+    const channelName = extractText(vr?.longBylineText ?? vr?.shortBylineText) || 'YouTube'
+    items.push({
+      id: videoId,
+      title,
+      channelName,
+      channelId: null,
+      publishedText: null,
+      thumbnailUrl,
+      heroThumbnailUrl: `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`,
+      description: null
+    })
+  }
+  if (items.length === 0) return null
+  return {
+    id: playlistId,
+    title: pl.title || 'Mix',
+    subtitle: extractText(pl.ownerName) || 'YouTube Mix',
+    thumbnailUrl: items[0]?.thumbnailUrl ?? null,
+    items
+  }
 }
 
 export async function fetchPlaylistDetail(
   innertube: Innertube,
   playlistId: string
 ): Promise<PlaylistPageData> {
-  const pl = await innertube.getPlaylist(playlistId)
-  const items = mapUniqueFeedVideos(pl.items as unknown as RawFeedNode[])
-  return {
-    id: playlistId,
-    title: pl.info.title ?? 'Playlist',
-    subtitle: pl.info.author?.name ?? 'YouTube',
-    thumbnailUrl: pickBestThumbnailUrl(pl.info.thumbnails) ?? items[0]?.thumbnailUrl ?? null,
-    items
+  const cleanId = normalizePlaylistId(playlistId) ?? playlistId
+  const loadWeb = async (): Promise<PlaylistPageData> => {
+    const pl = await innertube.getPlaylist(cleanId)
+    const items = mapUniqueFeedVideos(pl.items as unknown as RawFeedNode[])
+    return {
+      id: cleanId,
+      title: pl.info.title ?? 'Playlist',
+      subtitle: pl.info.author?.name ?? 'YouTube',
+      thumbnailUrl: pickBestThumbnailUrl(pl.info.thumbnails) ?? items[0]?.thumbnailUrl ?? null,
+      items
+    }
   }
+
+  const attempts: Array<() => Promise<PlaylistPageData | null>> = innertube.session.logged_in
+    ? [() => fetchTvPlaylistDetail(innertube, cleanId), loadWeb]
+    : [loadWeb, () => fetchTvPlaylistDetail(innertube, cleanId)]
+
+  if (cleanId.startsWith('RD')) {
+    attempts.push(() => fetchNextMixPlaylistDetail(innertube, cleanId))
+  }
+
+  let firstError: unknown
+  for (const run of attempts) {
+    try {
+      const result = await run()
+      if (result) return result
+    } catch (err) {
+      firstError ??= err
+    }
+  }
+
+  throw firstError instanceof Error ? firstError : new Error('Unable to load playlist.')
 }
 
 export async function fetchChannelPage(

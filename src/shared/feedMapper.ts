@@ -73,8 +73,15 @@ export interface RawTvTileRenderer {
     }
   }
   onSelectCommand?: {
+    browseEndpoint?: {
+      browseId?: string
+    }
     watchEndpoint?: {
       videoId?: string
+      playlistId?: string
+    }
+    watchPlaylistEndpoint?: {
+      playlistId?: string
     }
   }
 }
@@ -312,24 +319,97 @@ export function mapMusicNodeToItem(node: RawMusicNode): MusicItem | null {
   }
 }
 
+export function normalizePlaylistId(rawId: string | null | undefined): string | null {
+  const trimmed = rawId?.trim()
+  if (!trimmed) return null
+  if (trimmed.startsWith('VL') && trimmed.length > 2) return trimmed.slice(2)
+  return trimmed
+}
+
 export function mapPlaylistSummary(node: {
   id?: string
   content_id?: string
   title?: RawTextLike
   author?: { name?: string }
   thumbnails?: RawThumbnailLike[]
-  content_image?: { primary_thumbnail?: { image?: RawThumbnailLike[] } }
+  endpoint?: { payload?: { browseId?: string } }
+  content_image?: {
+    primary_thumbnail?: { image?: RawThumbnailLike[] }
+    image?: RawThumbnailLike[]
+  }
+  metadata?: {
+    title?: RawTextLike
+    metadata?: {
+      metadata_rows?: Array<{
+        metadata_parts?: Array<{
+          text?: RawTextLike
+        }>
+      }>
+    } | null
+  } | null
 }): PlaylistSummary | null {
-  const id = node.content_id || node.id
-  const title = extractText(node.title)
+  const id = normalizePlaylistId(node.content_id || node.id || node.endpoint?.payload?.browseId)
+  const title = extractText(node.metadata?.title ?? node.title)
   if (!id || !title) return null
-  const thumbs = node.thumbnails ?? node.content_image?.primary_thumbnail?.image
+  const thumbs =
+    node.thumbnails ??
+    node.content_image?.primary_thumbnail?.image ??
+    node.content_image?.image
   const thumbnailUrl = pickBestThumbnailUrl(thumbs) ?? ''
+  const lockupMeta = (node.metadata?.metadata?.metadata_rows ?? [])
+    .flatMap((row) => row.metadata_parts ?? [])
+    .map((part) => extractText(part.text))
+    .filter((s) => s.length > 0 && !/view full playlist/i.test(s))
+    .slice(0, 2)
+    .join(' · ')
   return {
     id,
     title,
-    subtitle: node.author?.name ?? 'Playlist',
+    subtitle: node.author?.name?.trim() || lockupMeta || 'Playlist',
     thumbnailUrl
+  }
+}
+
+/**
+ * Maps a YouTube TV `tileRenderer` entry (from library / playlist aggregation browse pages)
+ * into a playlist summary, rejecting channels, system pages (`FE*`), and plain video tiles.
+ */
+export function mapTvTileToPlaylist(tile: RawTvTileRenderer): PlaylistSummary | null {
+  const browseId = tile.onSelectCommand?.browseEndpoint?.browseId
+  const watchPlaylistId = tile.onSelectCommand?.watchPlaylistEndpoint?.playlistId
+  const isPlaylistTile =
+    tile.contentType === 'TILE_CONTENT_TYPE_PLAYLIST' ||
+    Boolean(browseId?.startsWith('VL')) ||
+    (tile.contentType !== 'TILE_CONTENT_TYPE_VIDEO' && Boolean(watchPlaylistId))
+
+  if (!isPlaylistTile) return null
+  if (!browseId?.startsWith('VL') && tile.contentType !== 'TILE_CONTENT_TYPE_PLAYLIST') {
+    if (tile.onSelectCommand?.watchEndpoint?.videoId && !watchPlaylistId) return null
+  }
+
+  const id = normalizePlaylistId(
+    (browseId?.startsWith('VL') ? browseId : undefined) ||
+      watchPlaylistId ||
+      tile.contentId ||
+      tile.onSelectCommand?.watchEndpoint?.playlistId
+  )
+  if (!id || id.startsWith('FE') || id.startsWith('UC')) return null
+
+  const meta = tile.metadata?.tileMetadataRenderer
+  const title = extractText(meta?.title)
+  if (!title) return null
+
+  const lineParts = (meta?.lines ?? [])
+    .flatMap((line) => line.lineRenderer?.items ?? [])
+    .map((item) => extractText(item.lineItemRenderer?.text))
+    .filter((s) => s.length > 0)
+    .slice(0, 2)
+
+  return {
+    id,
+    title,
+    subtitle: lineParts.join(' · ') || 'Playlist',
+    thumbnailUrl: pickBestThumbnailUrl(tile.header?.tileHeaderRenderer?.thumbnail?.thumbnails) ?? ''
   }
 }
 

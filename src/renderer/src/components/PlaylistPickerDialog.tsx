@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, LoaderCircle, Plus, UserPlus, X } from 'lucide-react'
 import type { PlaylistSummary, Profile, VideoCardItem } from '@shared/types'
 import './DownloadDialog.css'
@@ -20,7 +20,8 @@ export function PlaylistPickerDialog({
   onClose,
   onSignIn,
   onSaved
-}: PlaylistPickerDialogProps): React.JSX.Element | null {
+}: PlaylistPickerDialogProps): React.JSX.Element {
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const requestKey = video ? `${profile.id}:${video.id}` : ''
   const [listState, setListState] = useState<{
     key: string
@@ -68,18 +69,14 @@ export function PlaylistPickerDialog({
   const error = listState.error
 
   useEffect(() => {
-    if (!video) return
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, video])
-
-  if (!video) return null
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (video && !dialog.open) dialog.showModal()
+    else if (!video && dialog.open) dialog.close()
+  }, [video])
 
   const handleSaveToPlaylist = async (pl: PlaylistSummary): Promise<void> => {
-    if (savingId || creating) return
+    if (!video || savingId || creating) return
     setSavingId(pl.id)
     setListState((prev) => ({ ...prev, error: null }))
     try {
@@ -103,7 +100,7 @@ export function PlaylistPickerDialog({
   const handleCreateAndSave = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
     const trimmed = newTitle.trim()
-    if (!trimmed || creating) return
+    if (!video || !trimmed || creating) return
     setCreating(true)
     setListState((prev) => ({ ...prev, error: null }))
     try {
@@ -131,23 +128,30 @@ export function PlaylistPickerDialog({
   }
 
   return (
-    <div
-      className="dialog-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Save to playlist"
-      onClick={onClose}
+    <dialog
+      ref={dialogRef}
+      className="dl-dialog"
+      aria-labelledby="pl-picker-title"
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
+      onClick={(e) => {
+        if (e.target === dialogRef.current) onClose()
+      }}
     >
-      <div className="dl-card glass-surface" onClick={(e) => e.stopPropagation()}>
+      <div className="dl-card glass-surface">
         <div className="dl-hero">
-          <img src={video.thumbnailUrl} alt="" className="dl-hero-img" />
+          {video?.thumbnailUrl && <img src={video.thumbnailUrl} alt="" className="dl-hero-img" />}
           <div className="dl-hero-shade" />
           <button type="button" className="dl-close" onClick={onClose} aria-label="Close">
             <X size={16} />
           </button>
           <div className="dl-hero-text">
-            <h2 className="dl-title">{video.title}</h2>
-            <span className="dl-channel">{video.channelName}</span>
+            <h2 id="pl-picker-title" className="dl-title">
+              {video?.title ?? 'Save to playlist'}
+            </h2>
+            <span className="dl-channel">{video?.channelName}</span>
           </div>
         </div>
 
@@ -175,7 +179,7 @@ export function PlaylistPickerDialog({
 
               {loading && (
                 <div className="dl-loading">
-                  <LoaderCircle size={18} className="spin" />
+                  <LoaderCircle size={18} className="signin-spin" />
                   <span>Loading your playlists…</span>
                 </div>
               )}
@@ -200,7 +204,7 @@ export function PlaylistPickerDialog({
                           <span className="pl-picker-row-sub">{pl.subtitle}</span>
                         </div>
                         {isBusy ? (
-                          <LoaderCircle size={15} className="spin" />
+                          <LoaderCircle size={15} className="signin-spin" />
                         ) : isSaved ? (
                           <Check size={16} strokeWidth={2.4} />
                         ) : (
@@ -254,6 +258,6 @@ export function PlaylistPickerDialog({
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }

@@ -1164,6 +1164,7 @@ export async function createUserPlaylist(
   const videoIds = (req.videoIds ?? []).filter((id) => id.trim().length > 0)
 
   let playlistId: string | undefined
+  let lastError: unknown
   try {
     const tvRes = await innertube.actions.execute('/playlist/create', {
       title,
@@ -1172,13 +1173,23 @@ export async function createUserPlaylist(
       client: 'TV'
     })
     playlistId = (tvRes.data as { playlistId?: string })?.playlistId
-  } catch {
-    const webRes = await innertube.playlist.create(title, videoIds, privacyStatus)
-    playlistId = webRes.playlist_id
+  } catch (err) {
+    lastError = err
   }
 
   if (!playlistId) {
-    throw new Error('YouTube did not return a playlist ID.')
+    try {
+      const webRes = await innertube.playlist.create(title, videoIds, privacyStatus)
+      playlistId = webRes.playlist_id
+    } catch (err) {
+      lastError ??= err
+    }
+  }
+
+  if (!playlistId) {
+    throw lastError instanceof Error
+      ? lastError
+      : new Error('YouTube did not return a playlist ID.')
   }
 
   const privacyLabel =
@@ -1201,14 +1212,32 @@ export async function addVideoToUserPlaylist(
     throw new Error('Sign in with Google to save videos to playlists.')
   }
   const cleanId = normalizePlaylistId(playlistId) ?? playlistId
+  let firstError: unknown
   try {
-    await innertube.actions.execute('/browse/edit_playlist', {
+    const tvRes = await innertube.actions.execute('/browse/edit_playlist', {
       playlistId: cleanId,
       actions: [{ action: 'ACTION_ADD_VIDEO', addedVideoId: videoId }],
       client: 'TV'
     })
-  } catch {
-    await innertube.playlist.addVideos(cleanId, [videoId])
+    const status = (tvRes.data as { status?: string })?.status
+    if (status === 'STATUS_FAILED') {
+      throw new Error('YouTube rejected adding this video to the playlist.')
+    }
+    return
+  } catch (err) {
+    firstError = err
+  }
+
+  try {
+    const webRes = await innertube.playlist.addVideos(cleanId, [videoId])
+    const actionResult = webRes.action_result as Array<{ status?: string }> | undefined
+    if (actionResult?.some((a) => a.status === 'STATUS_FAILED')) {
+      throw new Error('YouTube rejected adding this video to the playlist.')
+    }
+  } catch (webErr) {
+    throw firstError instanceof Error
+      ? firstError
+      : new Error('Failed to save video to playlist.', { cause: webErr })
   }
 }
 

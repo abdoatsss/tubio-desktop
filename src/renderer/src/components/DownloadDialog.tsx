@@ -42,6 +42,7 @@ export function DownloadDialog({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState('')
+  const [selectedAudioTrackId, setSelectedAudioTrackId] = useState('')
   const [withSubtitles, setWithSubtitles] = useState(false)
   const [rememberQuality, setRememberQuality] = useState(false)
   const [folder, setFolder] = useState(settings.downloadFolder)
@@ -67,6 +68,7 @@ export function DownloadDialog({
         setFolder(settings.downloadFolder)
         const choices = pickSimpleDownloadChoices(res.videoOptions, res.audioOptions)
         setSelectedId(chooseByPreset(choices, settings.defaultDownloadQuality)?.id ?? '')
+        setSelectedAudioTrackId(res.audioTracks?.[0]?.id ?? '')
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'This video can’t be downloaded.')
@@ -86,6 +88,9 @@ export function DownloadDialog({
     [inspection]
   )
   const selected = choices.find((c) => c.id === selectedId) ?? choices[0] ?? null
+  const audioTracks = useMemo(() => inspection?.audioTracks ?? [], [inspection])
+  const selectedAudioTrack =
+    audioTracks.find((t) => t.id === selectedAudioTrackId) ?? audioTracks[0] ?? null
 
   const preferredSubtitle = useMemo(() => {
     const subs = inspection?.subtitles ?? []
@@ -112,12 +117,19 @@ export function DownloadDialog({
         },
         selected.container
       )
+      const prefersOpus = selected.container === 'webm' || selected.container === 'opus'
+      const resolvedAudioItag = selectedAudioTrack
+        ? prefersOpus
+          ? selectedAudioTrack.opusItag ?? selectedAudioTrack.aacItag ?? selected.audioItag
+          : selectedAudioTrack.aacItag ?? selectedAudioTrack.opusItag ?? selected.audioItag
+        : selected.audioItag
       const req: StartDownloadRequest = {
         profileId,
         videoId: video.id,
         kind: selected.kind,
         videoItag: selected.videoItag,
-        audioItag: selected.audioItag,
+        audioItag: resolvedAudioItag,
+        audioTrackId: selectedAudioTrack?.id ?? null,
         container: selected.container,
         qualityLabel: selected.label,
         subtitleLangs:
@@ -199,6 +211,28 @@ export function DownloadDialog({
                   )
                 })}
               </div>
+
+              {audioTracks.length > 1 && (
+                <div className="dl-audio-row">
+                  <label className="dl-section-label" htmlFor="dl-audio-select">
+                    Audio track
+                  </label>
+                  <select
+                    id="dl-audio-select"
+                    className="dl-select"
+                    value={selectedAudioTrack?.id ?? ''}
+                    onChange={(e) => setSelectedAudioTrackId(e.target.value)}
+                  >
+                    {audioTracks.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.isOriginal && !/\boriginal\b/i.test(t.label)
+                          ? `${t.label} (Original)`
+                          : t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {preferredSubtitle && selected?.kind === 'video' && (
                 <label className="dl-toggle">

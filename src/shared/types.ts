@@ -232,6 +232,10 @@ export interface DirectStreamOption {
   hasAudio: boolean
   bitrate: number
   contentLength: number | null
+  audioTrackId?: string | null
+  audioTrackLabel?: string | null
+  audioLanguageCode?: string | null
+  isOriginalAudio?: boolean
 }
 
 export interface PlayerLoadResult {
@@ -278,6 +282,17 @@ export interface DownloadOption {
   estimatedBytes: number | null
 }
 
+export interface DownloadAudioTrack {
+  id: string
+  label: string
+  languageCode: string | null
+  isOriginal: boolean
+  aacItag: number | null
+  opusItag: number | null
+  aacEstimatedBytes: number | null
+  opusEstimatedBytes: number | null
+}
+
 export interface DownloadInspection {
   videoId: string
   title: string
@@ -286,6 +301,7 @@ export interface DownloadInspection {
   thumbnailUrl: string
   videoOptions: DownloadOption[]
   audioOptions: DownloadOption[]
+  audioTracks?: DownloadAudioTrack[]
   subtitles: PlayerSubtitleTrack[]
   defaultFolder: string
 }
@@ -345,6 +361,7 @@ export interface StartDownloadRequest {
   kind: 'video' | 'audio'
   videoItag: number | null
   audioItag: number | null
+  audioTrackId?: string | null
   container: 'mp4' | 'webm' | 'm4a' | 'opus'
   qualityLabel: string
   subtitleLangs: string[]

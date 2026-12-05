@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
+  AudioLines,
   Captions,
   Check,
   Download,
@@ -21,6 +22,10 @@ import {
   X
 } from 'lucide-react'
 import type shaka from 'shaka-player/dist/shaka-player.compiled'
+import {
+  buildPlayerAudioTrackOptions,
+  type PlayerAudioTrackOption
+} from '@shared/audioTracks'
 import type {
   PlatformInfo,
   PlayerLoadResult,
@@ -32,7 +37,7 @@ import { attachSabrPlayback, type SabrSessionHandle } from '../player/sabrPlayba
 import { formatClock } from '../utils/formatClock'
 import './PlayerView.css'
 
-type ActivePopover = 'subtitles' | 'speed' | 'quality' | null
+type ActivePopover = 'audio' | 'subtitles' | 'speed' | 'quality' | null
 type BottomTab = 'info' | 'chapters' | 'upnext' | 'queue' | null
 
 interface QualityOption {
@@ -106,6 +111,9 @@ export function PlayerView({
   const [availableQualities, setAvailableQualities] = useState<QualityOption[]>([
     { id: 'auto', label: 'Auto', height: null }
   ])
+  const [availableAudioTracks, setAvailableAudioTracks] = useState<
+    PlayerAudioTrackOption<shaka.extern.AudioTrack>[]
+  >([])
   const [sponsorNotice, setSponsorNotice] = useState<string | null>(null)
   const [localQueue, setLocalQueue] = useState<VideoCardItem[]>([])
 
@@ -270,6 +278,7 @@ export function PlayerView({
               { id: 'auto', label: 'Auto', height: null },
               ...heights.map((h) => ({ id: `${h}p`, label: `${h}p`, height: h }))
             ])
+            setAvailableAudioTracks(buildPlayerAudioTrackOptions(player.getAudioTracks()))
           },
           onError: (msg) => setError(msg),
           isDisposed: () => disposed
@@ -341,10 +350,17 @@ export function PlayerView({
       player.configure({ abr: { enabled: true } })
       setSelectedQuality('auto')
     } else {
-      const matching = player
-        .getVariantTracks()
-        .filter((t) => t.height === option.height)
-        .sort((a, b) => (b.bandwidth ?? 0) - (a.bandwidth ?? 0))[0]
+      const variants = player.getVariantTracks().filter((t) => t.height === option.height)
+      const activeAudio = player.getAudioTracks().find((a) => a.active)
+      const matchingAudio = activeAudio
+        ? variants.filter(
+            (t) =>
+              t.language === activeAudio.language &&
+              (t.label ?? '') === (activeAudio.label ?? '')
+          )
+        : []
+      const pool = matchingAudio.length > 0 ? matchingAudio : variants
+      const matching = pool.sort((a, b) => (b.bandwidth ?? 0) - (a.bandwidth ?? 0))[0]
       if (matching) {
         player.configure({ abr: { enabled: false } })
         player.selectVariantTrack(matching, true)
@@ -353,6 +369,17 @@ export function PlayerView({
     }
     setActivePopover(null)
   }, [])
+
+  const applyAudioTrack = useCallback(
+    (option: PlayerAudioTrackOption<shaka.extern.AudioTrack>) => {
+      const player = playerRef.current
+      if (!player) return
+      player.selectAudioTrack(option.track, 0.5)
+      setAvailableAudioTracks(buildPlayerAudioTrackOptions(player.getAudioTracks()))
+      setActivePopover(null)
+    },
+    []
+  )
 
   const applySubtitle = useCallback(async (track: PlayerSubtitleTrack | null) => {
     const player = playerRef.current
@@ -859,6 +886,30 @@ export function PlayerView({
           </div>
 
           <div className="player-actions-wrap">
+            {activePopover === 'audio' && (
+              <div className="player-popover glass-surface" role="menu">
+                <div className="player-popover-header">AUDIO TRACK</div>
+                {availableAudioTracks.map((option) => (
+                  <button
+                    key={option.key}
+                    type="button"
+                    className={`player-popover-row ${
+                      option.active ? 'player-popover-row--active' : ''
+                    }`}
+                    onClick={() => applyAudioTrack(option)}
+                  >
+                    <span className="player-popover-label-wrap">
+                      <span>{option.label}</span>
+                      {option.isOriginal && (
+                        <span className="player-popover-badge">Original</span>
+                      )}
+                    </span>
+                    {option.active && <Check size={15} strokeWidth={2.2} />}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {activePopover === 'subtitles' && (
               <div className="player-popover glass-surface" role="menu">
                 <div className="player-popover-header">SUBTITLES</div>
@@ -953,6 +1004,22 @@ export function PlayerView({
 
               {!video.localMediaUrl && (
                 <>
+                  {availableAudioTracks.length > 0 && (
+                    <button
+                      type="button"
+                      className={`player-icon-btn ${
+                        activePopover === 'audio' ? 'player-icon-btn--open' : ''
+                      }`}
+                      aria-label="Audio track"
+                      title="Audio track"
+                      onClick={() =>
+                        setActivePopover((p) => (p === 'audio' ? null : 'audio'))
+                      }
+                    >
+                      <AudioLines size={18} strokeWidth={1.9} />
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     className={`player-icon-btn ${

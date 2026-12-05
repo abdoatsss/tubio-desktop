@@ -5,6 +5,7 @@ import { basename, join } from 'path'
 import { Notification } from 'electron'
 import ffmpegPath from 'ffmpeg-static'
 import { Constants, type Innertube } from 'youtubei.js'
+import { buildDownloadAudioTracks } from '@shared/audioTracks'
 import {
   buildDownloadOptions,
   formatDownloadFilename
@@ -102,7 +103,8 @@ export class DownloadManager {
         }
         const { directVideoStreams, directAudioStreams } = await extractDecipheredDirectStreams(
           info.streaming_data?.adaptive_formats ?? [],
-          innertube.session.player
+          innertube.session.player,
+          { includeAllAudioTracks: true }
         )
         if (directVideoStreams.length === 0 && directAudioStreams.length === 0) {
           lastError = new Error('No direct streams available for download.')
@@ -129,9 +131,16 @@ export class DownloadManager {
     const { info, directVideoStreams, directAudioStreams } = source
 
     const durationSeconds = info.basic_info.duration ?? 0
+    const audioTracks = buildDownloadAudioTracks(directAudioStreams, durationSeconds)
+    const defaultTrackId = audioTracks[0]?.id ?? null
+    const defaultAudioStreams = defaultTrackId
+      ? directAudioStreams.filter(
+          (s) => (s.audioTrackId ?? s.audioLanguageCode ?? null) === defaultTrackId || s.isOriginalAudio
+        )
+      : directAudioStreams
     const { videoOptions, audioOptions } = buildDownloadOptions({
       videoStreams: directVideoStreams,
-      audioStreams: directAudioStreams,
+      audioStreams: defaultAudioStreams.length > 0 ? defaultAudioStreams : directAudioStreams,
       durationSeconds
     })
 
@@ -160,6 +169,7 @@ export class DownloadManager {
         `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
       videoOptions,
       audioOptions,
+      audioTracks,
       subtitles,
       defaultFolder: settings.downloadFolder
     }
@@ -175,9 +185,11 @@ export class DownloadManager {
     const videoStream = request.videoItag
       ? directVideoStreams.find((s) => s.itag === request.videoItag)
       : undefined
-    const audioStream = request.audioItag
-      ? directAudioStreams.find((s) => s.itag === request.audioItag)
-      : undefined
+    const audioStream = findSelectedAudioStream(
+      directAudioStreams,
+      request.audioItag,
+      request.audioTrackId
+    )
 
     const estimatedTotal =
       (videoStream?.contentLength ?? 0) + (audioStream?.contentLength ?? 0)
@@ -374,9 +386,11 @@ export class DownloadManager {
           const videoStream = request.videoItag
             ? source.directVideoStreams.find((s) => s.itag === request.videoItag)
             : undefined
-          const audioStream = request.audioItag
-            ? source.directAudioStreams.find((s) => s.itag === request.audioItag)
-            : undefined
+          const audioStream = findSelectedAudioStream(
+            source.directAudioStreams,
+            request.audioItag,
+            request.audioTrackId
+          )
 
           if (request.kind === 'video' && !videoStream) {
             throw new Error('Selected video quality stream is no longer available.')
@@ -533,6 +547,28 @@ export class DownloadManager {
       rm(`${job.outputPath}.cover.jpg`, { force: true }).catch(() => undefined)
     ])
   }
+}
+
+function findSelectedAudioStream(
+  audioStreams: DirectStreamOption[],
+  audioItag: number | null,
+  audioTrackId?: string | null
+): DirectStreamOption | undefined {
+  if (audioTrackId) {
+    const forTrack = audioStreams.filter(
+      (s) => s.audioTrackId === audioTrackId || s.audioLanguageCode === audioTrackId
+    )
+    if (forTrack.length > 0) {
+      if (audioItag) {
+        const exact = forTrack.find((s) => s.itag === audioItag)
+        if (exact) return exact
+      }
+      return forTrack[0]
+    }
+  }
+  if (!audioItag) return undefined
+  const matching = audioStreams.filter((s) => s.itag === audioItag)
+  return matching.find((s) => s.isOriginalAudio) ?? matching[0]
 }
 
 async function downloadSimpleFile(

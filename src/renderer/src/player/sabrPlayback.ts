@@ -31,9 +31,13 @@ export async function attachSabrPlayback(options: {
     },
     streaming: { bufferingGoal: 30, rebufferingGoal: 0.3 },
     manifest: { disableThumbnails: true },
-    // Prefer Opus (48 kHz). Otherwise ABR's low start picks itag 139 (HE-AAC, 22 kHz),
-    // which Chromium can decode as silence.
-    preferredAudio: [{ codec: 'opus' }]
+    // Prefer the original ('main') track and Opus (48 kHz). Otherwise ABR's low start picks
+    // itag 139 (HE-AAC, 22 kHz), which Chromium can decode as silence, or defaults to a dub.
+    preferredAudio: [
+      { role: 'main', codec: 'opus' },
+      { role: 'main' },
+      { codec: 'opus' }
+    ]
   })
 
   const onPlayerError = (event: Event): void => {
@@ -49,11 +53,13 @@ export async function attachSabrPlayback(options: {
 
   player.addEventListener('error', onPlayerError)
   player.addEventListener('trackschanged', handleTracksChanged)
+  player.addEventListener('adaptation', handleTracksChanged)
 
   let adapter: SabrStreamingAdapter | null = null
   const dispose = (): void => {
     player.removeEventListener('error', onPlayerError)
     player.removeEventListener('trackschanged', handleTracksChanged)
+    player.removeEventListener('adaptation', handleTracksChanged)
     adapter?.dispose()
     adapter = null
     void player.unload().finally(() => void player.destroy())

@@ -239,12 +239,13 @@ export interface RawAdaptiveFormatLike {
   has_audio: boolean
   bitrate: number
   content_length?: number
+  language?: string | null
   is_original?: boolean
   is_dubbed?: boolean
   is_auto_dubbed?: boolean
   is_descriptive?: boolean
   is_drc?: boolean
-  audio_track?: { audio_is_default?: boolean }
+  audio_track?: { audio_is_default?: boolean; display_name?: string; id?: string }
   decipher?: (player?: Innertube['session']['player']) => Promise<string>
 }
 
@@ -259,7 +260,22 @@ function selectPreferredAudioFormats<T extends RawAdaptiveFormatLike>(audioForma
   return nonDrc.length > 0 ? nonDrc : preferred
 }
 
+function selectAllNonDrcAudioFormats<T extends RawAdaptiveFormatLike>(audioFormats: T[]): T[] {
+  const nonDrc = audioFormats.filter((f) => !f.is_drc)
+  const pool = nonDrc.length > 0 ? nonDrc : audioFormats
+  return [...pool].sort((a, b) => {
+    const aOrig = a.is_original || a.audio_track?.audio_is_default ? 1 : 0
+    const bOrig = b.is_original || b.audio_track?.audio_is_default ? 1 : 0
+    return bOrig - aOrig
+  })
+}
+
 function toDirectStreamOption(f: RawAdaptiveFormatLike, url: string): DirectStreamOption {
+  const isOrig = Boolean(
+    f.is_original ||
+      f.audio_track?.audio_is_default ||
+      (!f.is_dubbed && !f.is_auto_dubbed && !f.is_descriptive && !f.audio_track)
+  )
   return {
     itag: f.itag,
     url,
@@ -270,7 +286,15 @@ function toDirectStreamOption(f: RawAdaptiveFormatLike, url: string): DirectStre
     hasVideo: f.has_video,
     hasAudio: f.has_audio,
     bitrate: f.bitrate,
-    contentLength: typeof f.content_length === 'number' ? f.content_length : null
+    contentLength: typeof f.content_length === 'number' ? f.content_length : null,
+    ...(f.has_audio
+      ? {
+          audioTrackId: f.audio_track?.id ?? f.language ?? null,
+          audioTrackLabel: f.audio_track?.display_name ?? null,
+          audioLanguageCode: f.language ?? null,
+          isOriginalAudio: isOrig
+        }
+      : {})
   }
 }
 
@@ -299,7 +323,8 @@ export function extractDirectStreams(formats: RawAdaptiveFormatLike[]): {
 
 export async function extractDecipheredDirectStreams(
   formats: RawAdaptiveFormatLike[],
-  player?: Innertube['session']['player']
+  player?: Innertube['session']['player'],
+  options?: { includeAllAudioTracks?: boolean }
 ): Promise<{
   directVideoStreams: DirectStreamOption[]
   directAudioStreams: DirectStreamOption[]
@@ -328,6 +353,10 @@ export async function extractDecipheredDirectStreams(
     return f.url ?? null
   }
 
+  const audioFormats = options?.includeAllAudioTracks
+    ? selectAllNonDrcAudioFormats(rawAudios)
+    : selectPreferredAudioFormats(rawAudios)
+
   const resolvedVideos = await Promise.all(
     rawVideos.map(async (f) => {
       const url = await resolveUrl(f)
@@ -335,7 +364,7 @@ export async function extractDecipheredDirectStreams(
     })
   )
   const resolvedAudios = await Promise.all(
-    selectPreferredAudioFormats(rawAudios).map(async (f) => {
+    audioFormats.map(async (f) => {
       const url = await resolveUrl(f)
       return url ? toDirectStreamOption(f, url) : null
     })

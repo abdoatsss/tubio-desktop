@@ -123,11 +123,13 @@ jobs:
           fi
           echo "value=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Generate SHA256SUMS.txt
+      - name: Prepare release assets & SHA256SUMS.txt
         shell: bash
         run: |
           mkdir -p dist-release
           find artifacts -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.blockmap' \) -exec mv {} dist-release/ \;
+          cp dist-release/Tubio-*-mac-arm64.dmg dist-release/Tubio-mac-arm64.dmg
+          cp dist-release/Tubio-*-win-x64-setup.exe dist-release/Tubio-win-x64-setup.exe
           (cd dist-release && sha256sum * > SHA256SUMS.txt)
           ls -lh dist-release/
 

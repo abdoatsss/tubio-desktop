@@ -34,12 +34,12 @@
 
 ## Install
 
-Download the latest installer from [Releases](https://github.com/abdoatsss/tubio-desktop/releases/latest):
+Download directly or browse all files on [Releases](https://github.com/abdoatsss/tubio-desktop/releases/latest):
 
-| Platform | File | Notes |
+| Platform | Direct Download | Notes |
 |---|---|---|
-| macOS (Apple Silicon) | `Tubio-*-mac-arm64.dmg` | Ad-hoc signed when built without an Apple Developer ID (if Gatekeeper warns, right-click **Open** or allow in **System Settings › Privacy & Security**) |
-| Windows (x64 / ARM64) | `Tubio-*-win-x64-setup.exe` | NSIS installer with bundled `ffmpeg.exe` |
+| macOS (Apple Silicon) | [Tubio-mac-arm64.dmg](https://github.com/abdoatsss/tubio-desktop/releases/latest/download/Tubio-mac-arm64.dmg) | Ad-hoc signed when built without an Apple Developer ID (if Gatekeeper warns, right-click **Open** or allow in **System Settings › Privacy & Security**) |
+| Windows (x64 / ARM64) | [Tubio-win-x64-setup.exe](https://github.com/abdoatsss/tubio-desktop/releases/latest/download/Tubio-win-x64-setup.exe) | NSIS installer with bundled `ffmpeg.exe` |
 
 ## Build from Source
 

@@ -27,7 +27,7 @@
 
 - **Calm, cinema-first UI.** Full-bleed hero artwork, clean shelves, glass surfaces and a quiet sidebar without algorithmic clutter.
 - **Built-in Music mode.** Dedicated Song / Video switcher, lyrics, Up Next queue, and clean artwork player.
-- **Offline downloads.** NewPipe-inspired quality picker and chunked downloader with `ffmpeg` muxing (MP4, WebM, M4A, Opus) and optional subtitles.
+- **Offline downloads.** Quality picker and chunked downloader with `ffmpeg` muxing (MP4, WebM, M4A, Opus) and optional subtitles.
 - **Who's watching?** Multiple Google profiles plus Guest mode, using Google's device sign-in flow and OS keychain storage (`safeStorage`).
 - **Smooth streaming & SponsorBlock.** SABR streaming via `googlevideo` + Shaka Player, PoToken generation via `bgutils-js`, and automatic SponsorBlock segment skipping.
 - **Private by design.** No telemetry, no analytics, no ads, and no backend servers.
@@ -75,7 +75,6 @@ GitHub Actions automates builds and releases in [`.github/workflows/build.yml`](
 ## Credits
 
 - [Tubio](https://github.com/abdoatsss/tubio) — sibling Android TV client.
-- [NewPipe](https://github.com/TeamNewPipe/NewPipe) — inspiration for the offline download quality picker and multi-chunk download manager.
 - [youtubei.js](https://github.com/LuanRT/YouTube.js), [googlevideo](https://github.com/LuanRT/googlevideo), [bgutils-js](https://github.com/LuanRT/BgUtils), [Shaka Player](https://github.com/shaka-project/shaka-player), and [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static).
 
 ## License

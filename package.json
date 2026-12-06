@@ -10,13 +10,15 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc -p tsconfig.tv.json",
     "lint": "eslint .",
     "test": "vitest run",
     "postinstall": "electron-builder install-app-deps",
     "pack": "npm run build && electron-builder --dir",
     "dist:mac": "npm run build && electron-builder --mac",
-    "dist:win": "npm run build && electron-builder --win"
+    "dist:win": "npm run build && electron-builder --win",
+    "build:tv": "vite build --config vite.tv.config.ts",
+    "tv:apk": "npm run build:tv && cd tv/android && ./gradlew :app:assembleDebug"
   },
   "dependencies": {
     "@electron-toolkit/preload": "3.0.2",

@@ -471,7 +471,7 @@ export interface WatchProgressItem {
 }
 
 export interface PlatformInfo {
-  platform: 'darwin' | 'win32' | 'linux'
+  platform: 'darwin' | 'win32' | 'linux' | 'tv'
   isMaximized: boolean
 }
 

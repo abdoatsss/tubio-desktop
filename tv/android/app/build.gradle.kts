@@ -27,7 +27,7 @@ android {
         applicationId = "app.tubio"
         minSdk = 24
         targetSdk = 36
-        versionCode = 200
+        versionCode = 3000 // above the SmartTube-based Tubio (2481), so it installs as an update
         versionName = "2.0.0"
     }
 

@@ -60,6 +60,8 @@ interface PlayerViewProps {
   isPip?: boolean
   queue?: VideoCardItem[]
   initialStartSeconds?: number
+  /** Highest resolution to play (TV: the quality setting). Default: no limit. */
+  qualityCeiling?: number
   onPlaybackTimeChange?: (seconds: number) => void
   onBack: () => void
   onOpenSearchInPip?: () => void
@@ -82,6 +84,7 @@ export function PlayerView({
   isPip = false,
   queue = [],
   initialStartSeconds,
+  qualityCeiling,
   onPlaybackTimeChange,
   onBack,
   onOpenSearchInPip,
@@ -291,6 +294,7 @@ export function PlayerView({
           profileId,
           videoId: video.id,
           startSeconds: initialStartSeconds,
+          ceilingHeight: qualityCeiling,
           onMeta: (data) => {
             setMeta(data)
             if (data.durationSeconds > 0) setDuration(data.durationSeconds)
@@ -327,7 +331,7 @@ export function PlayerView({
       sabrHandleRef.current = null
       playerRef.current = null
     }
-  }, [initialStartSeconds, profileId, video.id, video.localMediaUrl])
+  }, [initialStartSeconds, profileId, qualityCeiling, video.id, video.localMediaUrl])
 
   const togglePlay = useCallback(() => {
     const el = videoRef.current

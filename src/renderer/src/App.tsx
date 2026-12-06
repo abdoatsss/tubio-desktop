@@ -56,6 +56,12 @@ const DEFAULT_SETTINGS: AppSettings = {
   askDownloadQuality: true
 }
 
+/** '1080p' → 1080. TV boxes decode 4K poorly in a WebView, so TV plays up to the chosen quality only. */
+function qualityHeight(label: string): number {
+  const height = Number.parseInt(label, 10)
+  return Number.isFinite(height) && height > 0 ? height : 1080
+}
+
 export function App(): React.JSX.Element {
   const [platformInfo, setPlatformInfo] = useState<PlatformInfo>({
     platform: 'darwin',
@@ -668,6 +674,7 @@ export function App(): React.JSX.Element {
               profileId={activeProfile.id}
               video={activeVideo}
               platformInfo={platformInfo}
+              qualityCeiling={IS_TV ? qualityHeight(settings.defaultQuality) : undefined}
               isPip={playerMode === 'pip'}
               queue={videoQueue}
               onBack={() => {

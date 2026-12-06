@@ -572,6 +572,7 @@ export function MusicPlayerView({
           isPip={isPip}
           queue={queuedTracks.map(musicItemToVideo)}
           initialStartSeconds={videoStartSeconds}
+          qualityCeiling={IS_TV ? 1080 : undefined}
           onPlaybackTimeChange={(sec) => {
             modeSwitchTimeRef.current = sec
           }}

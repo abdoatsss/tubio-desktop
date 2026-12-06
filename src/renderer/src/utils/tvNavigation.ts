@@ -1,4 +1,5 @@
 import { isNavDirection, pickSpatialCandidate, type NavDirection } from './spatialNavigation'
+import { closeTvActionMenu, handleTvEnterDown, handleTvEnterUp } from './tvActionMenu'
 
 /** True in the Android TV build (vite.tv.config.ts). */
 export const IS_TV = import.meta.env.VITE_TUBIO_TV === '1'
@@ -177,7 +178,9 @@ function onKeyDown(event: KeyboardEvent): void {
     if (!active || active === document.body) {
       event.preventDefault()
       focusTvDefault()
+      return
     }
+    if (handleTvEnterDown(event, active)) event.stopPropagation()
     return
   }
 
@@ -205,6 +208,13 @@ export function installTvNavigation(): void {
   installed = true
   document.documentElement.classList.add('tv-app')
   window.addEventListener('keydown', onKeyDown, true)
+  window.addEventListener(
+    'keyup',
+    (e) => {
+      if (e.key === 'Enter') handleTvEnterUp()
+    },
+    true
+  )
   document.addEventListener('focusin', (e) => {
     const el = e.target
     if (!(el instanceof HTMLElement)) return
@@ -212,6 +222,7 @@ export function installTvNavigation(): void {
     if (zone) lastFocusInZone.set(zone, el)
   })
   ;(window as unknown as { __tubioBack: () => boolean }).__tubioBack = () => {
+    if (closeTvActionMenu()) return true
     for (let i = backHandlers.length - 1; i >= 0; i--) {
       if (backHandlers[i]!()) return true
     }

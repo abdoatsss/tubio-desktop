@@ -21,6 +21,8 @@ export async function attachSabrPlayback(options: {
   profileId: string
   videoId: string
   maxHeight?: number
+  /** Highest resolution once playback has started (the fast start begins at maxHeight). Default: no limit. */
+  ceilingHeight?: number
   startSeconds?: number
   onMeta?: (data: PlayerLoadResult) => void
   onTracksChanged?: (player: shaka.Player) => void
@@ -252,7 +254,7 @@ export async function attachSabrPlayback(options: {
   handleTracksChanged()
   await options.mediaElement.play().catch(() => undefined)
   if (!options.isDisposed() && (options.maxHeight ?? 1080) > 0) {
-    player.configure('abr.restrictions.maxHeight', Infinity)
+    player.configure('abr.restrictions.maxHeight', options.ceilingHeight ?? Infinity)
   }
 
   return { player, adapter, data, dispose }

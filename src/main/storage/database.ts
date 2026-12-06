@@ -3,6 +3,8 @@ import type {
   AppSettings,
   DownloadJob,
   DownloadStatus,
+  MusicItem,
+  MusicListeningStats,
   Profile,
   ProfileKind,
   StartDownloadRequest,
@@ -144,6 +146,23 @@ export class TubioDatabase {
         request_json TEXT NOT NULL,
         created_at INTEGER NOT NULL,
         completed_at INTEGER
+      );
+
+      CREATE TABLE IF NOT EXISTS music_plays (
+        profile_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'song',
+        title TEXT NOT NULL,
+        subtitle TEXT NOT NULL,
+        artist_name TEXT NOT NULL,
+        artist_id TEXT,
+        thumbnail_url TEXT NOT NULL,
+        duration_seconds REAL NOT NULL DEFAULT 0,
+        play_count INTEGER NOT NULL DEFAULT 1,
+        total_seconds REAL NOT NULL DEFAULT 0,
+        last_played_at INTEGER NOT NULL,
+        PRIMARY KEY (profile_id, track_id),
+        FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
       );
     `)
   }
@@ -480,6 +499,150 @@ export class TubioDatabase {
 
   deleteDownload(id: string): void {
     this.db.prepare(`DELETE FROM downloads WHERE id = ?`).run(id)
+  }
+
+  recordMusicPlay(profileId: string, track: MusicItem, listenedSeconds: number): void {
+    const now = Date.now()
+    const cleanSeconds = Number.isFinite(listenedSeconds) && listenedSeconds > 0 ? listenedSeconds : 0
+    const durationSeconds =
+      typeof track.durationSeconds === 'number' && Number.isFinite(track.durationSeconds)
+        ? track.durationSeconds
+        : 0
+    this.db
+      .prepare(
+        `INSERT INTO music_plays (
+           profile_id, track_id, kind, title, subtitle, artist_name, artist_id,
+           thumbnail_url, duration_seconds, play_count, total_seconds, last_played_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+         ON CONFLICT(profile_id, track_id) DO UPDATE SET
+           title = excluded.title,
+           subtitle = excluded.subtitle,
+           artist_name = excluded.artist_name,
+           artist_id = COALESCE(excluded.artist_id, music_plays.artist_id),
+           thumbnail_url = excluded.thumbnail_url,
+           duration_seconds = CASE
+             WHEN excluded.duration_seconds > 0 THEN excluded.duration_seconds
+             ELSE music_plays.duration_seconds
+           END,
+           play_count = music_plays.play_count + 1,
+           total_seconds = music_plays.total_seconds + excluded.total_seconds,
+           last_played_at = excluded.last_played_at`
+      )
+      .run(
+        profileId,
+        track.id,
+        track.kind,
+        track.title,
+        track.subtitle,
+        track.artistName,
+        track.artistId ?? null,
+        track.thumbnailUrl,
+        durationSeconds,
+        cleanSeconds,
+        now
+      )
+  }
+
+  getRecentMusicPlays(profileId: string, limit = 30): MusicItem[] {
+    const rows = this.db
+      .prepare(
+        `SELECT track_id, kind, title, subtitle, artist_name, artist_id, thumbnail_url, duration_seconds
+         FROM music_plays
+         WHERE profile_id = ?
+         ORDER BY last_played_at DESC
+         LIMIT ?`
+      )
+      .all(profileId, limit) as Array<{
+      track_id: string
+      kind: 'song' | 'video'
+      title: string
+      subtitle: string
+      artist_name: string
+      artist_id: string | null
+      thumbnail_url: string
+      duration_seconds: number
+    }>
+    return rows.map((r) => ({
+      id: r.track_id,
+      kind: r.kind === 'video' ? 'video' : 'song',
+      title: r.title,
+      subtitle: r.subtitle,
+      artistName: r.artist_name,
+      artistId: r.artist_id,
+      thumbnailUrl: r.thumbnail_url,
+      durationSeconds: r.duration_seconds > 0 ? r.duration_seconds : undefined
+    }))
+  }
+
+  getMusicStats(profileId: string): MusicListeningStats {
+    const totals = this.db
+      .prepare(
+        `SELECT COALESCE(SUM(play_count), 0) AS totalPlays, COALESCE(SUM(total_seconds), 0) AS totalSeconds
+         FROM music_plays WHERE profile_id = ?`
+      )
+      .get(profileId) as { totalPlays: number; totalSeconds: number }
+
+    const topSongRows = this.db
+      .prepare(
+        `SELECT track_id, kind, title, subtitle, artist_name, artist_id, thumbnail_url, duration_seconds, play_count, last_played_at
+         FROM music_plays
+         WHERE profile_id = ?
+         ORDER BY play_count DESC, last_played_at DESC
+         LIMIT 20`
+      )
+      .all(profileId) as Array<{
+      track_id: string
+      kind: 'song' | 'video'
+      title: string
+      subtitle: string
+      artist_name: string
+      artist_id: string | null
+      thumbnail_url: string
+      duration_seconds: number
+      play_count: number
+      last_played_at: number
+    }>
+
+    const topArtistRows = this.db
+      .prepare(
+        `SELECT artist_name, MAX(artist_id) AS artist_id, MAX(thumbnail_url) AS thumbnail_url, SUM(play_count) AS play_count
+         FROM music_plays
+         WHERE profile_id = ?
+         GROUP BY LOWER(artist_name)
+         ORDER BY play_count DESC
+         LIMIT 12`
+      )
+      .all(profileId) as Array<{
+      artist_name: string
+      artist_id: string | null
+      thumbnail_url: string
+      play_count: number
+    }>
+
+    return {
+      totalPlays: totals.totalPlays,
+      totalSeconds: Math.round(totals.totalSeconds),
+      topSongs: topSongRows.map((r) => ({
+        track: {
+          id: r.track_id,
+          kind: r.kind === 'video' ? 'video' : 'song',
+          title: r.title,
+          subtitle: r.subtitle,
+          artistName: r.artist_name,
+          artistId: r.artist_id,
+          thumbnailUrl: r.thumbnail_url,
+          durationSeconds: r.duration_seconds > 0 ? r.duration_seconds : undefined
+        },
+        playCount: r.play_count,
+        lastPlayedAt: r.last_played_at
+      })),
+      topArtists: topArtistRows.map((a) => ({
+        artistName: a.artist_name,
+        artistId: a.artist_id,
+        thumbnailUrl: a.thumbnail_url,
+        playCount: a.play_count
+      }))
+    }
   }
 
   private getDownloadRow(id: string): DownloadRow | undefined {

@@ -55,6 +55,8 @@ export function DownloadDialog({
     else if (!video && dialog.open) dialog.close()
   }, [video])
 
+  const isMusicDownload = video?.downloadKind === 'music'
+
   useEffect(() => {
     if (!video) return
     let cancelled = false
@@ -66,8 +68,15 @@ export function DownloadDialog({
         if (cancelled) return
         setInspection(res)
         setFolder(settings.downloadFolder)
-        const choices = pickSimpleDownloadChoices(res.videoOptions, res.audioOptions)
-        setSelectedId(chooseByPreset(choices, settings.defaultDownloadQuality)?.id ?? '')
+        const allChoices = pickSimpleDownloadChoices(res.videoOptions, res.audioOptions)
+        if (isMusicDownload) {
+          const audioChoice =
+            allChoices.find((c) => c.kind === 'audio' && c.container === 'm4a') ??
+            allChoices.find((c) => c.kind === 'audio')
+          setSelectedId(audioChoice?.id ?? '')
+        } else {
+          setSelectedId(chooseByPreset(allChoices, settings.defaultDownloadQuality)?.id ?? '')
+        }
         setSelectedAudioTrackId(res.audioTracks?.[0]?.id ?? '')
       } catch (err) {
         if (!cancelled) {
@@ -80,13 +89,19 @@ export function DownloadDialog({
     return () => {
       cancelled = true
     }
-  }, [profileId, settings.defaultDownloadQuality, settings.downloadFolder, video])
+  }, [isMusicDownload, profileId, settings.defaultDownloadQuality, settings.downloadFolder, video])
 
-  const choices = useMemo(
-    () =>
-      inspection ? pickSimpleDownloadChoices(inspection.videoOptions, inspection.audioOptions) : [],
-    [inspection]
-  )
+  const choices = useMemo(() => {
+    if (!inspection) return []
+    const all = pickSimpleDownloadChoices(inspection.videoOptions, inspection.audioOptions)
+    if (!isMusicDownload) return all
+    const audioChoices = all.filter((c) => c.kind === 'audio')
+    const primaryAudio =
+      audioChoices.find((c) => c.container === 'm4a') ?? audioChoices[0] ?? null
+    return primaryAudio
+      ? [{ ...primaryAudio, label: 'Audio + Album Cover (M4A)' }]
+      : all
+  }, [inspection, isMusicDownload])
   const selected = choices.find((c) => c.id === selectedId) ?? choices[0] ?? null
   const audioTracks = useMemo(() => inspection?.audioTracks ?? [], [inspection])
   const selectedAudioTrack =
@@ -131,7 +146,8 @@ export function DownloadDialog({
         audioItag: resolvedAudioItag,
         audioTrackId: selectedAudioTrack?.id ?? null,
         container: selected.container,
-        qualityLabel: selected.label,
+        qualityLabel: isMusicDownload ? 'Audio + Cover' : selected.label,
+        preferredThumbnailUrl: isMusicDownload ? video.thumbnailUrl : undefined,
         subtitleLangs:
           withSubtitles && preferredSubtitle && selected.kind === 'video'
             ? [preferredSubtitle.languageCode]
@@ -189,7 +205,7 @@ export function DownloadDialog({
 
           {!loading && inspection && (
             <>
-              <p className="dl-section-label">Quality</p>
+              <p className="dl-section-label">{isMusicDownload ? 'Audio + Cover' : 'Quality'}</p>
               <div className="dl-choices" role="radiogroup" aria-label="Quality">
                 {choices.map((c) => {
                   const active = selected?.id === c.id
@@ -246,15 +262,17 @@ export function DownloadDialog({
                 </label>
               )}
 
-              <label className="dl-toggle">
-                <input
-                  type="checkbox"
-                  checked={rememberQuality}
-                  onChange={(e) => setRememberQuality(e.target.checked)}
-                />
-                <span className="dl-toggle-track" aria-hidden="true" />
-                <span>Use this quality every time</span>
-              </label>
+              {!isMusicDownload && (
+                <label className="dl-toggle">
+                  <input
+                    type="checkbox"
+                    checked={rememberQuality}
+                    onChange={(e) => setRememberQuality(e.target.checked)}
+                  />
+                  <span className="dl-toggle-track" aria-hidden="true" />
+                  <span>Use this quality every time</span>
+                </label>
+              )}
 
               <div className="dl-footer">
                 <button

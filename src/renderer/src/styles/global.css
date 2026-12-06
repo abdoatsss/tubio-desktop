@@ -57,12 +57,18 @@ dialog::backdrop {
 }
 
 .glass-surface {
-  background: var(--glass-bg);
-  backdrop-filter: blur(28px) saturate(155%);
-  -webkit-backdrop-filter: blur(28px) saturate(155%);
-  border: 1px solid var(--glass-rim);
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.115) 0%,
+    rgba(255, 255, 255, 0.055) 48%,
+    rgba(255, 255, 255, 0.075) 100%
+  );
+  backdrop-filter: blur(36px) saturate(185%);
+  -webkit-backdrop-filter: blur(36px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow:
-    inset 0 1px 0 var(--glass-sheen),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05),
     var(--glass-shadow);
 }
 
@@ -90,19 +96,57 @@ dialog::backdrop {
   background: rgba(255, 255, 255, 0.28);
 }
 
-@keyframes fadeSlideIn {
+@keyframes convxPageEnter {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translate3d(0, 14px, 0) scale(0.986);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
+@keyframes convxDialogMorph {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+dialog[open] {
+  animation: convxDialogMorph var(--dur-morph) var(--ease-morph) both;
+}
+
 .view-fade {
-  animation: fadeSlideIn var(--dur-fade) var(--ease-calm) both;
+  animation: convxPageEnter 300ms var(--ease-calm) both;
+}
+
+.hero-play-pill,
+.music-back-pill,
+.music-hub-tab,
+.playlist-chip,
+.media-card,
+.playlist-card,
+.music-card,
+.music-artist-card,
+.music-quick-tile,
+.music-play-circle,
+.player-play-btn {
+  transition-timing-function: var(--ease-spring);
+}
+
+.hero-play-pill:active:not(:disabled),
+.music-back-pill:active:not(:disabled),
+.music-hub-tab:active:not(:disabled),
+.playlist-chip:active:not(:disabled),
+.music-play-circle:active,
+.player-play-btn:active {
+  transform: scale(0.95);
 }
 
 @media (prefers-reduced-motion: reduce) {

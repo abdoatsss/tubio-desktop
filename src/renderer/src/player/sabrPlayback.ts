@@ -11,11 +11,17 @@ export interface SabrSessionHandle {
   dispose: () => void
 }
 
+// Track active teardown promises and session ownership per media element so a new Shaka
+// instance never calls attach() while the previous player is still asynchronously unloading.
+const pendingDisposals = new WeakMap<HTMLMediaElement, Promise<void>>()
+const activeOwnerByElement = new WeakMap<HTMLMediaElement, symbol>()
+
 export async function attachSabrPlayback(options: {
   mediaElement: HTMLMediaElement
   profileId: string
   videoId: string
   maxHeight?: number
+  startSeconds?: number
   onMeta?: (data: PlayerLoadResult) => void
   onTracksChanged?: (player: shaka.Player) => void
   onError?: (message: string) => void
@@ -89,27 +95,34 @@ export async function attachSabrPlayback(options: {
   player.addEventListener('adaptation', handleTracksChanged)
 
   let adapter: SabrStreamingAdapter | null = null
+  let isCleanedUp = false
+  let attachedToElement = false
+  const sessionToken = Symbol('sabr-session')
+
   const dispose = (): void => {
+    if (isCleanedUp) return
+    isCleanedUp = true
     player.removeEventListener('error', onPlayerError)
     player.removeEventListener('trackschanged', handleTracksChanged)
     player.removeEventListener('adaptation', handleTracksChanged)
     adapter?.dispose()
     adapter = null
-    void player.unload().finally(() => void player.destroy())
+    if (!attachedToElement) {
+      void player.destroy().catch(() => undefined)
+      return
+    }
+    const cleanup = (async () => {
+      await player.unload().catch(() => undefined)
+      await player.destroy().catch(() => undefined)
+      if (activeOwnerByElement.get(options.mediaElement) === sessionToken) {
+        activeOwnerByElement.delete(options.mediaElement)
+        options.mediaElement.pause()
+        options.mediaElement.removeAttribute('src')
+        options.mediaElement.load()
+      }
+    })()
+    pendingDisposals.set(options.mediaElement, cleanup)
   }
-
-  await player.attach(options.mediaElement)
-  if (options.isDisposed()) {
-    dispose()
-    return null
-  }
-
-  const data = await window.tubio.loadPlayerVideo(options.profileId, options.videoId)
-  if (options.isDisposed()) {
-    dispose()
-    return null
-  }
-  options.onMeta?.(data)
 
   let playbackWebPoToken: string | undefined
   let coldStartToken: string | undefined
@@ -129,8 +142,35 @@ export async function attachSabrPlayback(options: {
     })()
     return mintPromise
   }
-  // Start minting in parallel with Shaka setup.
+  // Start minting PoToken in parallel with /player fetch.
   void mintPo()
+
+  const data = await window.tubio.loadPlayerVideo(options.profileId, options.videoId)
+  if (options.isDisposed()) {
+    dispose()
+    return null
+  }
+  options.onMeta?.(data)
+
+  const prevDisposal = pendingDisposals.get(options.mediaElement)
+  if (prevDisposal) {
+    await withTimeout(prevDisposal, 1500)
+    if (pendingDisposals.get(options.mediaElement) === prevDisposal) {
+      pendingDisposals.delete(options.mediaElement)
+    }
+  }
+  if (options.isDisposed()) {
+    dispose()
+    return null
+  }
+
+  activeOwnerByElement.set(options.mediaElement, sessionToken)
+  attachedToElement = true
+  await player.attach(options.mediaElement)
+  if (options.isDisposed()) {
+    dispose()
+    return null
+  }
 
   adapter = new SabrStreamingAdapter({
     playerAdapter: new ShakaPlayerAdapter(),
@@ -195,7 +235,15 @@ export async function attachSabrPlayback(options: {
     throw new Error('Could not build a playable stream manifest.')
   }
 
-  await player.load(manifestUri, data.resumeSeconds > 2 ? data.resumeSeconds : undefined)
+  const resumeAt =
+    options.startSeconds !== undefined
+      ? options.startSeconds > 0
+        ? options.startSeconds
+        : undefined
+      : data.resumeSeconds > 2
+        ? data.resumeSeconds
+        : undefined
+  await player.load(manifestUri, resumeAt)
   if (options.isDisposed()) {
     dispose()
     return null

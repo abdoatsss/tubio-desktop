@@ -4,7 +4,8 @@ import {
   mapFeedNodeToCard,
   mapMusicNodeToItem,
   mapPlaylistSummary,
-  mapTvTileToCard
+  mapTvTileToCard,
+  parseLrcLyrics
 } from '@shared/feedMapper'
 
 describe('feedMapper', () => {
@@ -120,7 +121,7 @@ describe('feedMapper', () => {
       thumbnails: [{ url: 'https://lh3.googleusercontent.com/cover=w544-h544', width: 544 }],
       duration: { seconds: 215 }
     })
-    expect(song).toEqual({
+    expect(song).toMatchObject({
       id: 'song123',
       kind: 'song',
       title: 'Midnight Signal',
@@ -137,7 +138,7 @@ describe('feedMapper', () => {
       endpoint: { payload: { browseId: 'VLPL999' } },
       thumbnails: [{ url: 'https://lh3.googleusercontent.com/pl=w544-h544', width: 544 }]
     })
-    expect(playlist).toEqual({
+    expect(playlist).toMatchObject({
       id: 'VLPL999',
       kind: 'playlist',
       title: 'Late Night Synth',
@@ -159,5 +160,18 @@ describe('feedMapper', () => {
       subtitle: 'Abdo',
       thumbnailUrl: 'https://i.ytimg.com/vi/abc/hqdefault.jpg'
     })
+  })
+
+  it('parses timestamped LRC lyrics in sorted chronological order', () => {
+    const raw = `
+[ti:One More Time]
+[01:05.50]Celebrate and dance so free
+[00:12.34][00:45.00]One more time
+`
+    expect(parseLrcLyrics(raw)).toEqual([
+      { timeMs: 12340, text: 'One more time' },
+      { timeMs: 45000, text: 'One more time' },
+      { timeMs: 65500, text: 'Celebrate and dance so free' }
+    ])
   })
 })

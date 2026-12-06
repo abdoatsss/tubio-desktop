@@ -131,6 +131,7 @@ function toResponseBuffer(data: Uint8Array | ArrayBuffer | undefined): BufferSou
 }
 
 export class ShakaPlayerAdapter implements SabrPlayerAdapter {
+  private static schemeOwner: ShakaPlayerAdapter | null = null
   private player: shaka.Player | null = null
   private requestMetadataManager?: RequestMetadataManager
   private cacheManager?: CacheManager
@@ -161,6 +162,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
       throw new Error('Fetch API is not supported in this runtime.')
     }
 
+    ShakaPlayerAdapter.schemeOwner = this
     for (const scheme of ['http', 'https', 'sabr']) {
       shaka.net.NetworkingEngine.registerScheme(
         scheme,
@@ -625,9 +627,12 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
         networkingEngine.unregisterRequestFilter(this.requestFilter)
         networkingEngine.unregisterResponseFilter(this.responseFilter)
       }
-      shaka.net.NetworkingEngine.unregisterScheme('http')
-      shaka.net.NetworkingEngine.unregisterScheme('https')
-      shaka.net.NetworkingEngine.unregisterScheme('sabr')
+      if (ShakaPlayerAdapter.schemeOwner === this) {
+        shaka.net.NetworkingEngine.unregisterScheme('http')
+        shaka.net.NetworkingEngine.unregisterScheme('https')
+        shaka.net.NetworkingEngine.unregisterScheme('sabr')
+        ShakaPlayerAdapter.schemeOwner = null
+      }
       this.player = null
     }
   }

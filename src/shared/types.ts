@@ -99,6 +99,7 @@ export interface VideoCardItem {
   progressFraction?: number
   localMediaUrl?: string | null
   downloadId?: string | null
+  downloadKind?: 'video' | 'music'
 }
 
 export interface HomeFeedSection {
@@ -123,9 +124,39 @@ export interface MusicItem {
   title: string
   subtitle: string
   artistName: string
+  artistId?: string | null
+  albumId?: string | null
+  albumTitle?: string | null
   thumbnailUrl: string
   playlistId?: string | null
   durationSeconds?: number
+  durationText?: string | null
+  localMediaUrl?: string | null
+}
+
+export interface SyncedLyricLine {
+  timeMs: number
+  text: string
+}
+
+export interface MusicLyricsData {
+  source: 'lrclib-synced' | 'lrclib-plain' | 'youtube' | 'none'
+  syncedLines: SyncedLyricLine[]
+  plainText: string | null
+}
+
+export interface MusicMoodCategory {
+  id: string
+  title: string
+  params: string
+  accentColor: string | null
+}
+
+export interface MusicArtistSummary {
+  id: string
+  name: string
+  subtitle: string | null
+  thumbnailUrl: string
 }
 
 export interface MusicSection {
@@ -136,7 +167,24 @@ export interface MusicSection {
 
 export interface MusicHomeResult {
   sections: MusicSection[]
+  quickPicks: MusicItem[]
   fetchedAt: number
+}
+
+export interface MusicExploreResult {
+  newReleases: MusicItem[]
+  trending: MusicItem[]
+  newVideos: MusicItem[]
+  moods: MusicMoodCategory[]
+}
+
+export interface MusicSearchResult {
+  query: string
+  songs: MusicItem[]
+  videos: MusicItem[]
+  albums: MusicItem[]
+  artists: MusicArtistSummary[]
+  playlists: MusicItem[]
 }
 
 export interface MusicPlaylistResult {
@@ -147,11 +195,65 @@ export interface MusicPlaylistResult {
   tracks: MusicItem[]
 }
 
+export interface MusicAlbumResult {
+  id: string
+  title: string
+  subtitle: string
+  artistName: string
+  artistId: string | null
+  year: string | null
+  thumbnailUrl: string
+  tracks: MusicItem[]
+}
+
+export interface MusicArtistSection {
+  title: string
+  items: MusicItem[]
+  relatedArtists: MusicArtistSummary[]
+}
+
+export interface MusicArtistPageData {
+  id: string
+  channelId: string | null
+  name: string
+  description: string | null
+  subscriberText: string | null
+  avatarUrl: string
+  bannerUrl: string | null
+  isSubscribed: boolean
+  topSongs: MusicItem[]
+  sections: MusicArtistSection[]
+}
+
+export interface MusicLibraryData {
+  likedSongs: MusicItem[]
+  recentlyPlayed: MusicItem[]
+  playlists: PlaylistSummary[]
+  signedIn: boolean
+}
+
+export interface MusicListeningStats {
+  totalPlays: number
+  totalSeconds: number
+  topSongs: Array<{
+    track: MusicItem
+    playCount: number
+    lastPlayedAt: number
+  }>
+  topArtists: Array<{
+    artistName: string
+    artistId: string | null
+    thumbnailUrl: string
+    playCount: number
+  }>
+}
+
 export interface MusicTrackContext {
   track: MusicItem
   audioStreamUrl: string | null
   videoCounterpartId: string | null
   lyrics: string | null
+  lyricsData?: MusicLyricsData
   upNext: MusicItem[]
 }
 
@@ -382,6 +484,7 @@ export interface StartDownloadRequest {
   audioTrackId?: string | null
   container: 'mp4' | 'webm' | 'm4a' | 'opus'
   qualityLabel: string
+  preferredThumbnailUrl?: string | null
   subtitleLangs: string[]
   destinationFolder: string
   filename: string
@@ -436,8 +539,25 @@ export interface TubioBridge {
   searchYouTube: (profileId: string, query: string) => Promise<SearchResultsData>
   getSearchSuggestions: (profileId: string, query: string) => Promise<string[]>
   getMusicHome: (profileId: string) => Promise<MusicHomeResult>
+  getMusicExplore: (profileId: string) => Promise<MusicExploreResult>
+  getMusicMoodCategory: (
+    profileId: string,
+    req: { browseId: string; params: string; title: string }
+  ) => Promise<MusicPlaylistResult>
   searchMusic: (profileId: string, query: string) => Promise<MusicSection[]>
+  searchMusicDetailed: (profileId: string, query: string) => Promise<MusicSearchResult>
   getMusicPlaylist: (profileId: string, playlistId: string) => Promise<MusicPlaylistResult>
+  getMusicAlbum: (profileId: string, albumId: string) => Promise<MusicAlbumResult>
+  getMusicArtist: (profileId: string, artistId: string) => Promise<MusicArtistPageData>
+  getMusicRadio: (profileId: string, videoId: string) => Promise<MusicItem[]>
+  getMusicLibrary: (profileId: string) => Promise<MusicLibraryData>
+  rateMusicTrack: (
+    profileId: string,
+    videoId: string,
+    rating: 'like' | 'dislike' | 'none'
+  ) => Promise<void>
+  recordMusicPlay: (profileId: string, track: MusicItem, listenedSeconds: number) => Promise<void>
+  getMusicStats: (profileId: string) => Promise<MusicListeningStats>
   loadMusicTrack: (profileId: string, track: MusicItem) => Promise<MusicTrackContext>
   resolveMusicVideo: (profileId: string, title: string, artist: string, currentId: string) => Promise<string>
   prefetchVideo: (profileId: string, videoId: string) => Promise<void>

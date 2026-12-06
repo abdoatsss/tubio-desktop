@@ -13,6 +13,7 @@ const {
 } = await import('../src/main/youtube/browseService')
 const { mapFeedNodeToCard, mapPlaylistSummary, mapShortNodeToCard, mapTvTileToPlaylist } =
   await import('../src/shared/feedMapper')
+const { resolveMusicVideoCounterpart } = await import('../src/main/youtube/musicService')
 
 const tile = (id: string): unknown => ({
   tileRenderer: {
@@ -376,5 +377,81 @@ describe('channel subscribe, shorts mapper, and playlist mutations', () => {
       actions: [{ action: 'ACTION_ADD_VIDEO', addedVideoId: 'vid456' }],
       client: 'TV'
     })
+  })
+})
+
+describe('resolveMusicVideoCounterpart', () => {
+  it('prefers official music video or visualizer over - Topic / audio tracks', async () => {
+    const fakeInnertube = {
+      music: {
+        search: vi.fn(async () => ({
+          contents: [
+            {
+              contents: [
+                {
+                  id: 'topicAudioId',
+                  title: 'Enough For Me',
+                  artists: [{ name: 'GRAHAM - Topic' }]
+                },
+                {
+                  id: 'mvVideoId',
+                  title: 'Enough For Me (Official Music Video)',
+                  artists: [{ name: 'GRAHAM' }]
+                }
+              ]
+            }
+          ]
+        }))
+      },
+      search: vi.fn(async () => ({
+        videos: [
+          {
+            video_id: 'lyricVidId',
+            title: { text: 'GRAHAM - Enough For Me (Official Audio)' },
+            author: { name: 'GRAHAM - Topic' }
+          },
+          {
+            video_id: 'vizVideoId',
+            title: { text: 'GRAHAM - Enough For Me (Visualizer)' },
+            author: { name: 'GRAHAM' }
+          }
+        ]
+      }))
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const resolved = await resolveMusicVideoCounterpart(fakeInnertube as any, 'Enough For Me', 'GRAHAM', 'topicAudioId')
+    expect(resolved).toBe('mvVideoId')
+  })
+
+  it('picks visualizer from main YouTube search when YTMusic returns only - Topic audio', async () => {
+    const fakeInnertube = {
+      music: {
+        search: vi.fn(async () => ({
+          contents: [
+            {
+              contents: [
+                {
+                  id: 'otherTopic',
+                  title: 'Enough For Me',
+                  artists: [{ name: 'GRAHAM - Topic' }]
+                }
+              ]
+            }
+          ]
+        }))
+      },
+      search: vi.fn(async () => ({
+        videos: [
+          {
+            video_id: 'vizVideoId',
+            title: { text: 'GRAHAM - Enough For Me (Official Visualizer)' },
+            author: { name: 'GRAHAM' }
+          }
+        ]
+      }))
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const resolved = await resolveMusicVideoCounterpart(fakeInnertube as any, 'Enough For Me', 'GRAHAM', 'topicAudioId')
+    expect(resolved).toBe('vizVideoId')
   })
 })

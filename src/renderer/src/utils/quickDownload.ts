@@ -12,7 +12,12 @@ export async function startQuickDownload(
 ): Promise<string> {
   const inspection = await window.tubio.inspectDownload(profileId, video.id)
   const choices = pickSimpleDownloadChoices(inspection.videoOptions, inspection.audioOptions)
-  const choice = chooseByPreset(choices, settings.defaultDownloadQuality)
+  const choice =
+    video.downloadKind === 'music'
+      ? choices.find((c) => c.kind === 'audio' && c.container === 'm4a') ??
+        choices.find((c) => c.kind === 'audio') ??
+        chooseByPreset(choices, settings.defaultDownloadQuality)
+      : chooseByPreset(choices, settings.defaultDownloadQuality)
   if (!choice) throw new Error('This video can’t be downloaded.')
   await window.tubio.startDownload({
     profileId,
@@ -21,7 +26,8 @@ export async function startQuickDownload(
     videoItag: choice.videoItag,
     audioItag: choice.audioItag,
     container: choice.container,
-    qualityLabel: choice.label,
+    qualityLabel: video.downloadKind === 'music' ? 'Audio + Cover' : choice.label,
+    preferredThumbnailUrl: video.downloadKind === 'music' ? video.thumbnailUrl : undefined,
     subtitleLangs: [],
     destinationFolder: settings.downloadFolder,
     filename: formatDownloadFilename(

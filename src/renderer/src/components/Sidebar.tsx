@@ -6,6 +6,7 @@ import {
   Download,
   Home,
   ListVideo,
+  Music2,
   Search,
   Settings,
   Tv,
@@ -25,7 +26,7 @@ interface SidebarProps {
   onSwitchProfile: () => void
 }
 
-const MORE_ITEMS: NavSectionId[] = ['music', 'live', 'gaming', 'news', 'sports']
+const MORE_ITEMS: NavSectionId[] = ['live', 'gaming', 'news', 'sports']
 
 /**
  * Floating glass sidebar. Collapsed it is a slim rail of icon bubbles; on hover or keyboard
@@ -84,6 +85,12 @@ export function Sidebar({
             icon={<Tv size={17} />}
             label={s.subscriptions}
             onClick={() => onSelectNav('subscriptions')}
+          />
+          <Item
+            active={activeNav === 'music'}
+            icon={<Music2 size={17} />}
+            label={s.music}
+            onClick={() => onSelectNav('music')}
           />
 
           <div className="tv-side-group">{s.libraryGroup}</div>

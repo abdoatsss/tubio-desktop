@@ -38,6 +38,7 @@ import type {
 import { botguardService } from '../player/BotguardService'
 import { attachSabrPlayback, type SabrSessionHandle } from '../player/sabrPlayback'
 import { formatClock } from '../utils/formatClock'
+import { useMediaSession } from '../utils/mediaSession'
 import './PlayerView.css'
 
 type ActivePopover = 'audio' | 'subtitles' | 'speed' | 'quality' | null
@@ -57,6 +58,8 @@ interface PlayerViewProps {
   platformInfo: PlatformInfo
   isPip?: boolean
   queue?: VideoCardItem[]
+  initialStartSeconds?: number
+  onPlaybackTimeChange?: (seconds: number) => void
   onBack: () => void
   onOpenSearchInPip?: () => void
   onExpandFromPip?: () => void
@@ -77,6 +80,8 @@ export function PlayerView({
   platformInfo,
   isPip = false,
   queue = [],
+  initialStartSeconds,
+  onPlaybackTimeChange,
   onBack,
   onOpenSearchInPip,
   onExpandFromPip,
@@ -98,6 +103,10 @@ export function PlayerView({
 
   const playerRef = useRef<shaka.Player | null>(null)
   const sabrHandleRef = useRef<SabrSessionHandle | null>(null)
+  const onPlaybackTimeChangeRef = useRef(onPlaybackTimeChange)
+  useEffect(() => {
+    onPlaybackTimeChangeRef.current = onPlaybackTimeChange
+  }, [onPlaybackTimeChange])
 
   const [meta, setMeta] = useState<PlayerLoadResult | null>(null)
   const [loading, setLoading] = useState(true)
@@ -244,6 +253,14 @@ export function PlayerView({
       videoEl.src = video.localMediaUrl
       const onCanPlay = (): void => {
         if (disposed) return
+        if (
+          initialStartSeconds &&
+          initialStartSeconds > 0 &&
+          Number.isFinite(videoEl.duration) &&
+          videoEl.currentTime < 1
+        ) {
+          videoEl.currentTime = Math.min(videoEl.duration, initialStartSeconds)
+        }
         setLoading(false)
         void videoEl.play().catch(() => undefined)
       }
@@ -272,6 +289,7 @@ export function PlayerView({
           mediaElement: videoEl,
           profileId,
           videoId: video.id,
+          startSeconds: initialStartSeconds,
           onMeta: (data) => {
             setMeta(data)
             if (data.durationSeconds > 0) setDuration(data.durationSeconds)
@@ -308,7 +326,7 @@ export function PlayerView({
       sabrHandleRef.current = null
       playerRef.current = null
     }
-  }, [profileId, video.id, video.localMediaUrl])
+  }, [initialStartSeconds, profileId, video.id, video.localMediaUrl])
 
   const togglePlay = useCallback(() => {
     const el = videoRef.current
@@ -327,6 +345,31 @@ export function PlayerView({
     },
     [showControlsTemporarily]
   )
+
+  useMediaSession({
+    enabled: true,
+    title: meta?.title ?? video.title,
+    artist: meta?.channelName ?? video.channelName,
+    artworkUrl: meta?.thumbnailUrl ?? video.thumbnailUrl,
+    playing,
+    durationSeconds: duration,
+    currentTimeSeconds: Math.floor(currentTime),
+    playbackRate,
+    onPlay: () => {
+      void videoRef.current?.play().catch(() => undefined)
+    },
+    onPause: () => {
+      videoRef.current?.pause()
+    },
+    onNextTrack: effectiveQueue.length > 0 ? handlePlayNextFromQueue : undefined,
+    onSeekTo: (seconds) => {
+      const el = videoRef.current
+      if (el && Number.isFinite(el.duration)) {
+        el.currentTime = Math.max(0, Math.min(el.duration, seconds))
+      }
+    },
+    onSeekBy: seekBy
+  })
 
   const toggleFullscreen = useCallback(() => {
     const stage = stageRef.current
@@ -548,6 +591,7 @@ export function PlayerView({
 
   const handleTimeUpdate = (el: HTMLVideoElement): void => {
     setCurrentTime(el.currentTime)
+    onPlaybackTimeChangeRef.current?.(el.currentTime)
     if (el.buffered.length > 0) {
       setBufferedEnd(el.buffered.end(el.buffered.length - 1))
     }

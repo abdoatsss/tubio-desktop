@@ -1,9 +1,12 @@
-import { FolderOpen, Pause, Play, RotateCw, Trash2, X } from 'lucide-react'
+import { useState } from 'react'
+import { FolderOpen, Music2, Pause, Play, RotateCw, Trash2, Video, X } from 'lucide-react'
 import { formatBytes } from '@shared/downloadNaming'
 import type { DownloadJob, VideoCardItem } from '@shared/types'
 import { AppleTvHero } from './AppleTvHero'
 import { MediaRow } from './MediaRow'
 import './DownloadsView.css'
+
+type DownloadsFilterTab = 'all' | 'music' | 'videos'
 
 interface DownloadsViewProps {
   downloads: DownloadJob[]
@@ -20,7 +23,9 @@ function toOfflineCard(job: DownloadJob): VideoCardItem {
     thumbnailUrl: job.thumbnailUrl,
     heroThumbnailUrl: job.thumbnailUrl,
     progressFraction:
-      job.durationSeconds > 0 ? job.watchPositionSeconds / job.durationSeconds : 0,
+      job.kind === 'video' && job.durationSeconds > 0
+        ? job.watchPositionSeconds / job.durationSeconds
+        : 0,
     localMediaUrl: `tubio-media://${encodeURIComponent(job.id)}`,
     downloadId: job.id
   }
@@ -31,19 +36,35 @@ export function DownloadsView({
   isOffline,
   onPlayOffline
 }: DownloadsViewProps): React.JSX.Element {
+  const [tab, setTab] = useState<DownloadsFilterTab>('all')
+
   const completed = downloads.filter((d) => d.status === 'completed')
   const activeAndPaused = downloads.filter(
     (d) => d.status !== 'completed' && d.status !== 'cancelled'
   )
 
   const videos = completed.filter((d) => d.kind === 'video')
-  const audioOnly = completed.filter((d) => d.kind === 'audio')
-  const continueItems = completed.filter(
-    (d) => d.watchPositionSeconds > 3 && d.durationSeconds > 0 && d.watchPositionSeconds / d.durationSeconds < 0.95
+  const musicTracks = completed.filter((d) => d.kind === 'audio')
+  const continueItems = videos.filter(
+    (d) =>
+      d.watchPositionSeconds > 3 &&
+      d.durationSeconds > 0 &&
+      d.watchPositionSeconds / d.durationSeconds < 0.95
   )
 
-  const totalSize = completed.reduce((acc, d) => acc + (d.totalBytes || 0), 0)
-  const heroItems = completed.slice(0, 6).map(toOfflineCard)
+  const filteredActive =
+    tab === 'music'
+      ? activeAndPaused.filter((d) => d.kind === 'audio')
+      : tab === 'videos'
+        ? activeAndPaused.filter((d) => d.kind === 'video')
+        : activeAndPaused
+
+  const filteredSaved =
+    tab === 'music' ? musicTracks : tab === 'videos' ? videos : completed
+
+  const heroPool = tab === 'music' ? musicTracks : tab === 'videos' ? videos : completed
+  const totalSize = filteredSaved.reduce((acc, d) => acc + (d.totalBytes || 0), 0)
+  const heroItems = heroPool.slice(0, 6).map(toOfflineCard)
 
   const handlePlayCard = (card: VideoCardItem): void => {
     const match = completed.find((d) => d.id === card.downloadId)
@@ -63,22 +84,70 @@ export function DownloadsView({
       )}
 
       <div className="downloads-header">
-        <div>
-          <h1 className="downloads-heading">Downloads</h1>
-          <p className="downloads-summary">
-            {completed.length} saved · {formatBytes(totalSize)} on disk
-            {isOffline ? ' · Offline mode' : ''}
-          </p>
+        <div className="downloads-header-row">
+          <div>
+            <h1 className="downloads-heading">Downloads</h1>
+            <p className="downloads-summary">
+              {filteredSaved.length} saved · {formatBytes(totalSize)} on disk
+              {isOffline ? ' · Offline mode' : ''}
+            </p>
+          </div>
+
+          <div className="downloads-filter-tabs" role="tablist" aria-label="Download category">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'all'}
+              className={`music-hub-tab ${
+                tab === 'all' ? 'music-hub-tab--active' : 'glass-surface'
+              }`}
+              onClick={() => setTab('all')}
+            >
+              <span>All ({completed.length})</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'music'}
+              className={`music-hub-tab ${
+                tab === 'music' ? 'music-hub-tab--active' : 'glass-surface'
+              }`}
+              onClick={() => setTab('music')}
+            >
+              <Music2 size={14} />
+              <span>Music ({musicTracks.length})</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'videos'}
+              className={`music-hub-tab ${
+                tab === 'videos' ? 'music-hub-tab--active' : 'glass-surface'
+              }`}
+              onClick={() => setTab('videos')}
+            >
+              <Video size={14} />
+              <span>Videos ({videos.length})</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {activeAndPaused.length > 0 && (
+      {filteredActive.length > 0 && (
         <section className="downloads-queue-section">
           <h2 className="downloads-subhead">Active &amp; Queued</h2>
           <div className="downloads-queue-list">
-            {activeAndPaused.map((job) => (
+            {filteredActive.map((job) => (
               <div key={job.id} className="downloads-queue-card glass-surface">
-                <img src={job.thumbnailUrl} alt="" className="downloads-queue-thumb" />
+                <img
+                  src={job.thumbnailUrl}
+                  alt=""
+                  className={
+                    job.kind === 'audio'
+                      ? 'downloads-queue-thumb downloads-queue-thumb--square'
+                      : 'downloads-queue-thumb'
+                  }
+                />
                 <div className="downloads-queue-info">
                   <div className="downloads-queue-title">{job.title}</div>
                   <div className="downloads-queue-meta">
@@ -148,7 +217,7 @@ export function DownloadsView({
         </section>
       )}
 
-      {continueItems.length > 0 && (
+      {tab !== 'music' && continueItems.length > 0 && (
         <MediaRow
           title="Continue Watching Offline"
           items={continueItems.map(toOfflineCard)}
@@ -156,7 +225,7 @@ export function DownloadsView({
         />
       )}
 
-      {videos.length > 0 && (
+      {tab !== 'music' && videos.length > 0 && (
         <MediaRow
           title="Downloaded Videos"
           items={videos.map(toOfflineCard)}
@@ -164,26 +233,52 @@ export function DownloadsView({
         />
       )}
 
-      {audioOnly.length > 0 && (
-        <MediaRow
-          title="Downloaded Audio"
-          items={audioOnly.map(toOfflineCard)}
-          onPlay={handlePlayCard}
-        />
+      {tab !== 'videos' && musicTracks.length > 0 && (
+        <section className="downloads-music-section">
+          <h2 className="downloads-subhead downloads-music-head">Downloaded Music</h2>
+          <div className="downloads-music-grid">
+            {musicTracks.map((job) => (
+              <button
+                key={job.id}
+                type="button"
+                className="music-card downloads-music-card"
+                onClick={() => onPlayOffline(job)}
+              >
+                <div className="music-card-art-wrap">
+                  <img src={job.thumbnailUrl} alt={job.title} className="music-card-art" />
+                </div>
+                <span className="music-card-title">{job.title}</span>
+                <span className="music-card-sub">
+                  {job.channelName} · {formatBytes(job.totalBytes)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
-      {completed.length > 0 && (
+      {filteredSaved.length > 0 && (
         <section className="downloads-manage-section">
-          <h2 className="downloads-subhead">Saved Files</h2>
+          <h2 className="downloads-subhead">
+            {tab === 'music' ? 'Saved Audio Files' : tab === 'videos' ? 'Saved Video Files' : 'Saved Files'}
+          </h2>
           <div className="downloads-saved-list">
-            {completed.map((job) => (
+            {filteredSaved.map((job) => (
               <div key={job.id} className="downloads-saved-row">
                 <button
                   type="button"
                   className="downloads-saved-play"
                   onClick={() => onPlayOffline(job)}
                 >
-                  <img src={job.thumbnailUrl} alt="" className="downloads-saved-thumb" />
+                  <img
+                    src={job.thumbnailUrl}
+                    alt=""
+                    className={
+                      job.kind === 'audio'
+                        ? 'downloads-saved-thumb downloads-saved-thumb--square'
+                        : 'downloads-saved-thumb'
+                    }
+                  />
                   <div className="downloads-saved-meta">
                     <span className="downloads-saved-title">{job.title}</span>
                     <span className="downloads-saved-sub">
@@ -217,9 +312,15 @@ export function DownloadsView({
         </section>
       )}
 
-      {downloads.length === 0 && (
+      {filteredSaved.length === 0 && filteredActive.length === 0 && (
         <div className="downloads-empty">
-          <p>No downloads yet. Click the download button on any video or song to save it offline.</p>
+          <p>
+            {tab === 'music'
+              ? 'No music downloaded yet. Download any song from Tubio Music to save high-quality audio and its album cover.'
+              : tab === 'videos'
+                ? 'No videos downloaded yet. Click the download button on any video to save it offline.'
+                : 'No downloads yet. Click the download button on any video or song to save it offline.'}
+          </p>
         </div>
       )}
     </div>

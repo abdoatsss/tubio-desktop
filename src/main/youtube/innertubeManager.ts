@@ -27,9 +27,14 @@ import type {
   ChannelTabPage,
   HomeFeedResult,
   HomeFeedSection,
+  MusicAlbumResult,
+  MusicArtistPageData,
+  MusicExploreResult,
   MusicHomeResult,
   MusicItem,
+  MusicLibraryData,
   MusicPlaylistResult,
+  MusicSearchResult,
   MusicSection,
   MusicTrackContext,
   PlayerLoadResult,
@@ -57,13 +62,23 @@ import {
   toggleChannelSubscribe
 } from './browseService'
 import {
+  fetchMusicAlbum,
+  fetchMusicArtist,
+  fetchMusicExplore,
   fetchMusicHome,
+  fetchMusicMoodCategory,
   fetchMusicPlaylist,
+  fetchMusicRadioQueue,
   loadMusicTrackContext,
   resolveMusicVideoCounterpart,
-  searchMusicContent
+  searchMusicContent,
+  searchMusicDetailed
 } from './musicService'
-import { fetchPersonalMusicSections } from './musicPersonal'
+import {
+  fetchMusicLibrary,
+  fetchPersonalMusicSections,
+  rateMusicTrackOnYouTube
+} from './musicPersonal'
 import {
   fetchPlayerVideoData,
   prefetchPlayerVideoData,
@@ -572,7 +587,26 @@ export class InnertubeManager {
         : Promise.resolve([]),
       this.getPublicClient().then(fetchMusicHome)
     ])
-    return { sections: [...personal, ...general.sections], fetchedAt: Date.now() }
+    const sections = [...personal, ...general.sections]
+    const quickPickIds = new Set<string>()
+    const quickPicks = sections
+      .flatMap((s) => s.items)
+      .filter((i) => (i.kind === 'song' || i.kind === 'video') && !quickPickIds.has(i.id) && quickPickIds.add(i.id))
+      .slice(0, 12)
+    return { sections, quickPicks, fetchedAt: Date.now() }
+  }
+
+  async getMusicExplore(): Promise<MusicExploreResult> {
+    const guestClient = await this.getPublicClient()
+    return fetchMusicExplore(guestClient)
+  }
+
+  async getMusicMoodCategory(
+    _profileId: string,
+    req: { browseId: string; params: string; title: string }
+  ): Promise<MusicPlaylistResult> {
+    const guestClient = await this.getPublicClient()
+    return fetchMusicMoodCategory(guestClient, req)
   }
 
   async searchMusic(_profileId: string, query: string): Promise<MusicSection[]> {
@@ -580,9 +614,49 @@ export class InnertubeManager {
     return searchMusicContent(guestClient, query)
   }
 
+  async searchMusicDetailed(_profileId: string, query: string): Promise<MusicSearchResult> {
+    const guestClient = await this.getPublicClient()
+    return searchMusicDetailed(guestClient, query)
+  }
+
   async getMusicPlaylist(_profileId: string, playlistId: string): Promise<MusicPlaylistResult> {
     const guestClient = await this.getPublicClient()
     return fetchMusicPlaylist(guestClient, playlistId)
+  }
+
+  async getMusicAlbum(_profileId: string, albumId: string): Promise<MusicAlbumResult> {
+    const guestClient = await this.getPublicClient()
+    return fetchMusicAlbum(guestClient, albumId)
+  }
+
+  async getMusicArtist(profileId: string, artistId: string): Promise<MusicArtistPageData> {
+    const signedClient = await this.getClientForProfile(profileId)
+    const guestClient = await this.getPublicClient()
+    return fetchMusicArtist(
+      guestClient,
+      artistId,
+      signedClient.session.logged_in ? signedClient : undefined
+    )
+  }
+
+  async getMusicRadio(_profileId: string, videoId: string): Promise<MusicItem[]> {
+    const guestClient = await this.getPublicClient()
+    return fetchMusicRadioQueue(guestClient, videoId)
+  }
+
+  async getMusicLibrary(profileId: string): Promise<MusicLibraryData> {
+    const signedClient = await this.getClientForProfile(profileId)
+    const localRecents = this.db.getRecentMusicPlays(profileId)
+    return fetchMusicLibrary(signedClient, localRecents)
+  }
+
+  async rateMusicTrack(
+    profileId: string,
+    videoId: string,
+    rating: 'like' | 'dislike' | 'none'
+  ): Promise<void> {
+    const signedClient = await this.getClientForProfile(profileId)
+    await rateMusicTrackOnYouTube(signedClient, videoId, rating)
   }
 
   async loadMusicTrack(_profileId: string, track: MusicItem): Promise<MusicTrackContext> {

@@ -113,4 +113,43 @@ describe('TubioDatabase', () => {
     expect(db.getSettings().downloadFolder).toBe('/Volumes/Media/Videos')
     db.close()
   })
+
+  it('tracks music play counts, recents, and top artist stats per profile', () => {
+    const db = new TubioDatabase(createTempDbPath(), createMockCipher())
+    const trackA = {
+      id: 'trk_a',
+      kind: 'song' as const,
+      title: 'One More Time',
+      subtitle: 'Daft Punk',
+      artistName: 'Daft Punk',
+      artistId: 'UCRr1xG_2WIDs18a6cIiCxeA',
+      thumbnailUrl: 'https://i.ytimg.com/vi/trk_a/hqdefault.jpg',
+      durationSeconds: 320
+    }
+    const trackB = {
+      id: 'trk_b',
+      kind: 'song' as const,
+      title: 'Midnight City',
+      subtitle: 'M83',
+      artistName: 'M83',
+      thumbnailUrl: 'https://i.ytimg.com/vi/trk_b/hqdefault.jpg',
+      durationSeconds: 244
+    }
+
+    db.recordMusicPlay(GUEST_PROFILE_ID, trackA, 300)
+    db.recordMusicPlay(GUEST_PROFILE_ID, trackB, 240)
+    db.recordMusicPlay(GUEST_PROFILE_ID, trackA, 320)
+
+    const stats = db.getMusicStats(GUEST_PROFILE_ID)
+    expect(stats.totalPlays).toBe(3)
+    expect(stats.totalSeconds).toBe(860)
+    expect(stats.topSongs[0]?.track.id).toBe('trk_a')
+    expect(stats.topSongs[0]?.playCount).toBe(2)
+    expect(stats.topArtists[0]).toMatchObject({
+      artistName: 'Daft Punk',
+      artistId: 'UCRr1xG_2WIDs18a6cIiCxeA',
+      playCount: 2
+    })
+    db.close()
+  })
 })

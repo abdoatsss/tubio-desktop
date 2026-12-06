@@ -74,6 +74,10 @@ export function App(): React.JSX.Element {
   const [playerMode, setPlayerMode] = useState<'full' | 'pip'>('full')
   const [openChannelId, setOpenChannelId] = useState<string | null>(null)
   const [openPlaylistId, setOpenPlaylistId] = useState<string | null>(null)
+  const [openMusicArtistReq, setOpenMusicArtistReq] = useState<{
+    id: string
+    nonce: number
+  } | null>(null)
 
   const [signInState, setSignInState] = useState<SignInState>(createInitialSignInState)
   const [signInOpen, setSignInOpen] = useState(false)
@@ -231,6 +235,38 @@ export function App(): React.JSX.Element {
   }
 
   const handlePlayOffline = (job: DownloadJob): void => {
+    if (job.kind === 'audio') {
+      setActiveVideo(null)
+      setVideoQueue([])
+      setMusicUserQueue([])
+      setPlayerMode('full')
+      setActiveMusic({
+        track: {
+          id: job.videoId,
+          kind: 'song',
+          title: job.title,
+          subtitle: job.channelName,
+          artistName: job.channelName,
+          thumbnailUrl: job.thumbnailUrl,
+          durationSeconds: job.durationSeconds,
+          localMediaUrl: `tubio-media://${encodeURIComponent(job.id)}`
+        },
+        queue: downloads
+          .filter((d) => d.status === 'completed' && d.kind === 'audio')
+          .map((d) => ({
+            id: d.videoId,
+            kind: 'song',
+            title: d.title,
+            subtitle: d.channelName,
+            artistName: d.channelName,
+            thumbnailUrl: d.thumbnailUrl,
+            durationSeconds: d.durationSeconds,
+            localMediaUrl: `tubio-media://${encodeURIComponent(d.id)}`
+          })),
+        mode: 'song'
+      })
+      return
+    }
     setActiveMusic(null)
     setMusicUserQueue([])
     setPlayerMode('full')
@@ -314,6 +350,37 @@ export function App(): React.JSX.Element {
     setOpenPlaylistId(null)
     setOpenChannelId(channelId)
   }, [])
+
+  const openArtistFromMusicPlayer = useCallback((artistId: string): void => {
+    setPlayerMode('pip')
+    setOpenPlaylistId(null)
+    setOpenChannelId(null)
+    setActiveNav('music')
+    setOpenMusicArtistReq({ id: artistId, nonce: Date.now() })
+  }, [])
+
+  const startMusicRadio = useCallback(
+    async (track: MusicItem): Promise<void> => {
+      if (!activeProfile) return
+      setActiveVideo(null)
+      setVideoQueue([])
+      setMusicUserQueue([])
+      setPlayerMode('full')
+      setActiveMusic({ track, queue: [track], mode: 'song' })
+      showToast(`Starting radio from "${track.title}"`)
+      try {
+        const radio = await window.tubio.getMusicRadio(activeProfile.id, track.id)
+        if (radio.length > 0) {
+          setActiveMusic((prev) =>
+            prev && prev.track.id === track.id ? { ...prev, queue: radio } : prev
+          )
+        }
+      } catch {
+        // Fallback single-track playback already active
+      }
+    },
+    [activeProfile, showToast]
+  )
 
   /** Opens the quality dialog, or downloads right away when a quality was remembered. */
   const requestDownload = (video: VideoCardItem): void => {
@@ -445,6 +512,8 @@ export function App(): React.JSX.Element {
               ) : activeNav === 'music' ? (
                 <MusicView
                   profileId={activeProfile.id}
+                  openArtistRequest={openMusicArtistReq}
+                  queuedIds={queuedIds}
                   onPlayTrack={(track, queue, mode) => {
                     setActiveVideo(null)
                     setVideoQueue([])
@@ -452,6 +521,11 @@ export function App(): React.JSX.Element {
                     setPlayerMode('full')
                     setActiveMusic({ track, queue, mode })
                   }}
+                  onStartRadio={(track) => void startMusicRadio(track)}
+                  onAddToQueue={addToQueue}
+                  onSaveToPlaylist={requestSaveToPlaylist}
+                  onDownload={(v) => requestDownload({ ...v, downloadKind: 'music' })}
+                  onOpenYouTubePlaylist={(pid) => setOpenPlaylistId(pid)}
                 />
               ) : activeNav === 'subscriptions' ? (
                 <SectionsFeedView
@@ -586,7 +660,10 @@ export function App(): React.JSX.Element {
               }}
               onOpenSearchInPip={openSearchInPip}
               onExpandFromPip={() => setPlayerMode('full')}
+              onOpenArtist={openArtistFromMusicPlayer}
+              onSaveToPlaylist={requestSaveToPlaylist}
               onDownload={requestDownload}
+              onNotify={showToast}
               onAddVideoToQueue={addToQueue}
               onRemoveFromUserQueue={(videoId) =>
                 setMusicUserQueue((prev) => prev.filter((item) => item.id !== videoId))

@@ -10,9 +10,15 @@ import type {
   DownloadJob,
   HomeFeedResult,
   HomeFeedSection,
+  MusicAlbumResult,
+  MusicArtistPageData,
+  MusicExploreResult,
   MusicHomeResult,
   MusicItem,
+  MusicLibraryData,
+  MusicListeningStats,
   MusicPlaylistResult,
+  MusicSearchResult,
   MusicSection,
   MusicTrackContext,
   PlatformInfo,
@@ -127,14 +133,44 @@ const bridge: TubioBridge = {
     ipcRenderer.invoke(IPC_CHANNELS.SEARCH_SUGGESTIONS, profileId, query) as Promise<string[]>,
   getMusicHome: (profileId: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.MUSIC_HOME, profileId) as Promise<MusicHomeResult>,
+  getMusicExplore: (profileId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MUSIC_EXPLORE, profileId) as Promise<MusicExploreResult>,
+  getMusicMoodCategory: (
+    profileId: string,
+    req: { browseId: string; params: string; title: string }
+  ) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_MOOD_CATEGORY, profileId, req) as Promise<MusicPlaylistResult>,
   searchMusic: (profileId: string, query: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.MUSIC_SEARCH, profileId, query) as Promise<MusicSection[]>,
+  searchMusicDetailed: (profileId: string, query: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MUSIC_SEARCH_DETAILED, profileId, query) as Promise<MusicSearchResult>,
   getMusicPlaylist: (profileId: string, playlistId: string) =>
     ipcRenderer.invoke(
       IPC_CHANNELS.MUSIC_PLAYLIST,
       profileId,
       playlistId
     ) as Promise<MusicPlaylistResult>,
+  getMusicAlbum: (profileId: string, albumId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MUSIC_ALBUM, profileId, albumId) as Promise<MusicAlbumResult>,
+  getMusicArtist: (profileId: string, artistId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MUSIC_ARTIST, profileId, artistId) as Promise<MusicArtistPageData>,
+  getMusicRadio: (profileId: string, videoId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MUSIC_RADIO, profileId, videoId) as Promise<MusicItem[]>,
+  getMusicLibrary: (profileId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MUSIC_LIBRARY, profileId) as Promise<MusicLibraryData>,
+  rateMusicTrack: (
+    profileId: string,
+    videoId: string,
+    rating: 'like' | 'dislike' | 'none'
+  ) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_RATE, profileId, videoId, rating) as Promise<void>,
+  recordMusicPlay: (profileId: string, track: MusicItem, listenedSeconds: number) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.MUSIC_RECORD_PLAY,
+      profileId,
+      track,
+      listenedSeconds
+    ) as Promise<void>,
+  getMusicStats: (profileId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MUSIC_STATS, profileId) as Promise<MusicListeningStats>,
   loadMusicTrack: (profileId: string, track: MusicItem) =>
     ipcRenderer.invoke(IPC_CHANNELS.MUSIC_LOAD_TRACK, profileId, track) as Promise<MusicTrackContext>,
   resolveMusicVideo: (profileId: string, title: string, artist: string, currentId: string) =>

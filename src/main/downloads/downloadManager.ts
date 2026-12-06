@@ -221,7 +221,8 @@ export class DownloadManager {
       title,
       channelName,
       thumbnailUrl:
-        pickBestThumbnailUrl(info.basic_info.thumbnail) ??
+        request.preferredThumbnailUrl ||
+        pickBestThumbnailUrl(info.basic_info.thumbnail) ||
         `https://i.ytimg.com/vi/${request.videoId}/hqdefault.jpg`,
       kind: request.kind,
       qualityLabel: request.qualityLabel,

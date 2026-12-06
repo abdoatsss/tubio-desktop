@@ -10,6 +10,7 @@
   position: fixed;
   inset: 0;
   z-index: 4;
+  animation: convxPlayerMorph var(--dur-morph) var(--ease-morph) both;
 }
 
 .player-stage--pip {
@@ -23,8 +24,9 @@
   border-radius: 16px;
   cursor: pointer;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+  animation: convxMiniPipEnter 260ms var(--ease-spring) both;
   transition:
-    transform var(--dur-lift) var(--ease-calm),
+    transform var(--dur-lift) var(--ease-spring),
     box-shadow var(--dur-lift) var(--ease-calm);
 }
 

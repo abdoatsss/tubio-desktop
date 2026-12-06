@@ -1,4 +1,4 @@
-import type { MusicItem, PlaylistSummary, VideoCardItem } from './types'
+import type { MusicItem, PlaylistSummary, SyncedLyricLine, VideoCardItem } from './types'
 
 export interface RawTextLike {
   toString?: () => string
@@ -306,13 +306,16 @@ export interface RawMusicNode {
   id?: string
   video_id?: string
   title?: RawTextLike | string
+  name?: RawTextLike | string
   subtitle?: RawTextLike | string
-  authors?: Array<{ name?: string }>
-  artists?: Array<{ name?: string }>
+  authors?: Array<{ name?: string; channel_id?: string }>
+  artists?: Array<{ name?: string; channel_id?: string }>
+  author?: { name?: string; channel_id?: string }
+  album?: { id?: string; name?: string }
   thumbnails?: RawThumbnailLike[]
   thumbnail?: RawThumbnailLike[] | { contents?: RawThumbnailLike[] }
   item_type?: string
-  duration?: { seconds?: number }
+  duration?: { text?: string; seconds?: number }
   endpoint?: {
     payload?: {
       videoId?: string
@@ -322,8 +325,11 @@ export interface RawMusicNode {
   }
 }
 
-export function mapMusicNodeToItem(node: RawMusicNode): MusicItem | null {
-  const title = extractText(node.title)
+export function mapMusicNodeToItem(
+  node: RawMusicNode,
+  fallback?: { thumbnailUrl?: string; artistName?: string; artistId?: string | null }
+): MusicItem | null {
+  const title = extractText(node.title ?? node.name)
   if (!title) return null
 
   const thumbs = Array.isArray(node.thumbnails)
@@ -331,13 +337,17 @@ export function mapMusicNodeToItem(node: RawMusicNode): MusicItem | null {
     : Array.isArray(node.thumbnail)
       ? node.thumbnail
       : node.thumbnail?.contents
-  const thumbnailUrl = pickBestThumbnailUrl(thumbs) ?? ''
+  const thumbnailUrl = pickBestThumbnailUrl(thumbs) ?? fallback?.thumbnailUrl ?? ''
 
-  const artistNames = (node.artists ?? node.authors ?? [])
+  const artistsList = node.artists ?? node.authors ?? (node.author ? [node.author] : [])
+  const artistNames = artistsList
     .map((a) => a.name?.trim())
     .filter((n): n is string => Boolean(n))
-  const subtitle = extractText(node.subtitle) || artistNames.join(', ') || 'YouTube Music'
-  const artistName = artistNames[0] || subtitle.split('•')[0]?.trim() || 'YouTube Music'
+  const firstArtistId = artistsList.find((a) => a.channel_id)?.channel_id ?? fallback?.artistId ?? null
+  const subtitle =
+    extractText(node.subtitle) || artistNames.join(', ') || fallback?.artistName || 'YouTube Music'
+  const artistName =
+    artistNames[0] || fallback?.artistName || subtitle.split('•')[0]?.trim() || 'YouTube Music'
 
   const browseId = node.endpoint?.payload?.browseId
   const videoId = node.video_id || node.endpoint?.payload?.videoId
@@ -351,10 +361,11 @@ export function mapMusicNodeToItem(node: RawMusicNode): MusicItem | null {
   ) {
     return {
       id: browseId,
-      kind: browseId.startsWith('MPRE') ? 'album' : 'playlist',
+      kind: browseId.startsWith('MPRE') || node.item_type === 'album' ? 'album' : 'playlist',
       title,
       subtitle,
       artistName,
+      artistId: firstArtistId,
       thumbnailUrl,
       playlistId: browseId
     }
@@ -363,6 +374,19 @@ export function mapMusicNodeToItem(node: RawMusicNode): MusicItem | null {
   const resolvedId = videoId || node.id
   if (!resolvedId) return null
 
+  if (node.item_type === 'album' || resolvedId.startsWith('MPRE')) {
+    return {
+      id: resolvedId,
+      kind: 'album',
+      title,
+      subtitle,
+      artistName,
+      artistId: firstArtistId,
+      thumbnailUrl,
+      playlistId: resolvedId
+    }
+  }
+
   const kind = node.item_type === 'video' ? 'video' : 'song'
   return {
     id: resolvedId,
@@ -370,10 +394,45 @@ export function mapMusicNodeToItem(node: RawMusicNode): MusicItem | null {
     title,
     subtitle,
     artistName,
+    artistId: firstArtistId,
+    albumId: node.album?.id ?? null,
+    albumTitle: node.album?.name ?? null,
     thumbnailUrl: thumbnailUrl || `https://i.ytimg.com/vi/${resolvedId}/hqdefault.jpg`,
     playlistId: node.endpoint?.payload?.playlistId ?? null,
-    durationSeconds: node.duration?.seconds
+    durationSeconds: node.duration?.seconds,
+    durationText: node.duration?.text ?? null
   }
+}
+
+/**
+ * Parses standard `[mm:ss.xx]` / `[mm:ss.xxx]` LRC lyrics strings into sorted timeline cues.
+ */
+export function parseLrcLyrics(rawLrc: string | null | undefined): SyncedLyricLine[] {
+  if (!rawLrc) return []
+  const lines: SyncedLyricLine[] = []
+  const tagRe = /\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/g
+
+  for (const rawLine of rawLrc.split(/\r?\n/)) {
+    const timestamps: number[] = []
+    tagRe.lastIndex = 0
+    let match: RegExpExecArray | null
+    while ((match = tagRe.exec(rawLine)) !== null) {
+      const mins = Number(match[1] ?? 0)
+      const secs = Number(match[2] ?? 0)
+      const fracRaw = match[3] ?? '0'
+      const ms = Number(fracRaw.padEnd(3, '0').slice(0, 3))
+      if (Number.isFinite(mins) && Number.isFinite(secs) && Number.isFinite(ms)) {
+        timestamps.push((mins * 60 + secs) * 1000 + ms)
+      }
+    }
+    if (timestamps.length === 0) continue
+    const text = rawLine.replace(tagRe, '').trim()
+    for (const timeMs of timestamps) {
+      lines.push({ timeMs, text: text || '♪' })
+    }
+  }
+
+  return lines.sort((a, b) => a.timeMs - b.timeMs)
 }
 
 export function normalizePlaylistId(rawId: string | null | undefined): string | null {

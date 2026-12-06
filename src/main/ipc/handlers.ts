@@ -149,11 +149,45 @@ export function registerIpcHandlers(options: {
   ipcMain.handle(IPC_CHANNELS.MUSIC_HOME, (_e, profileId?: string) =>
     innertube.getMusicHome(typeof profileId === 'string' ? profileId : undefined)
   )
+  ipcMain.handle(IPC_CHANNELS.MUSIC_EXPLORE, () => innertube.getMusicExplore())
+  ipcMain.handle(
+    IPC_CHANNELS.MUSIC_MOOD_CATEGORY,
+    (_e, profileId: string, req: { browseId: string; params: string; title: string }) =>
+      innertube.getMusicMoodCategory(profileId, req)
+  )
   ipcMain.handle(IPC_CHANNELS.MUSIC_SEARCH, (_e, profileId: string, query: string) =>
     innertube.searchMusic(profileId, query)
   )
+  ipcMain.handle(IPC_CHANNELS.MUSIC_SEARCH_DETAILED, (_e, profileId: string, query: string) =>
+    innertube.searchMusicDetailed(profileId, query)
+  )
   ipcMain.handle(IPC_CHANNELS.MUSIC_PLAYLIST, (_e, profileId: string, playlistId: string) =>
     innertube.getMusicPlaylist(profileId, playlistId)
+  )
+  ipcMain.handle(IPC_CHANNELS.MUSIC_ALBUM, (_e, profileId: string, albumId: string) =>
+    innertube.getMusicAlbum(profileId, albumId)
+  )
+  ipcMain.handle(IPC_CHANNELS.MUSIC_ARTIST, (_e, profileId: string, artistId: string) =>
+    innertube.getMusicArtist(profileId, artistId)
+  )
+  ipcMain.handle(IPC_CHANNELS.MUSIC_RADIO, (_e, profileId: string, videoId: string) =>
+    innertube.getMusicRadio(profileId, videoId)
+  )
+  ipcMain.handle(IPC_CHANNELS.MUSIC_LIBRARY, (_e, profileId: string) =>
+    innertube.getMusicLibrary(profileId)
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.MUSIC_RATE,
+    (_e, profileId: string, videoId: string, rating: 'like' | 'dislike' | 'none') =>
+      innertube.rateMusicTrack(profileId, videoId, rating)
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.MUSIC_RECORD_PLAY,
+    (_e, profileId: string, track: MusicItem, listenedSeconds: number) =>
+      db.recordMusicPlay(profileId, track, listenedSeconds)
+  )
+  ipcMain.handle(IPC_CHANNELS.MUSIC_STATS, (_e, profileId: string) =>
+    db.getMusicStats(profileId)
   )
   ipcMain.handle(IPC_CHANNELS.MUSIC_LOAD_TRACK, (_e, profileId: string, track: MusicItem) =>
     innertube.loadMusicTrack(profileId, track)

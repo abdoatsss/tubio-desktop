@@ -35,6 +35,7 @@ import { TitleBar } from './components/TitleBar'
 import { WhosWatching } from './components/WhosWatching'
 import { botguardService } from './player/BotguardService'
 import { startQuickDownload } from './utils/quickDownload'
+import { IS_TV, pushTvBackHandler } from './utils/tvNavigation'
 import './App.css'
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -401,6 +402,9 @@ export function App(): React.JSX.Element {
       )
   }
 
+  /** Downloads aren't offered on TV. */
+  const downloadHandler = IS_TV ? undefined : requestDownload
+
   const loadSubscriptions = useCallback(
     () =>
       activeProfile
@@ -424,9 +428,49 @@ export function App(): React.JSX.Element {
 
   const hasFullPlayer = Boolean(activeProfile && (activeVideo || activeMusic) && playerMode === 'full')
 
+  // Remote Back: close the top-most layer, then step back towards Home; at Home the app goes to the background.
+  const tvBackRef = useRef<() => boolean>(() => false)
+  useEffect(() => {
+    tvBackRef.current = (): boolean => {
+    if (signInOpen) {
+      void handleCancelSignIn()
+      return true
+    }
+    if (playlistTarget) {
+      setPlaylistTarget(null)
+      return true
+    }
+    if (!activeProfile) return false
+    if ((activeVideo || activeMusic) && playerMode === 'full') {
+      // The player closes its own menus first, then itself (its Escape handling).
+      const target = document.activeElement instanceof HTMLElement ? document.activeElement : document.body
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      return true
+    }
+    if (openPlaylistId) {
+      setOpenPlaylistId(null)
+      return true
+    }
+    if (openChannelId) {
+      setOpenChannelId(null)
+      return true
+    }
+    if ((activeVideo || activeMusic) && playerMode === 'pip') {
+      setPlayerMode('full')
+      return true
+    }
+    if (activeNav !== 'home') {
+      handleSelectNav('home')
+      return true
+    }
+    return false
+    }
+  })
+  useEffect(() => (IS_TV ? pushTvBackHandler(() => tvBackRef.current()) : undefined), [])
+
   return (
-    <div className={`app-root ${settings.tvMode ? 'tv-mode' : ''}`}>
-      <TitleBar platformInfo={platformInfo} />
+    <div className={`app-root ${!IS_TV && settings.tvMode ? 'tv-mode' : ''}`}>
+      {!IS_TV && <TitleBar platformInfo={platformInfo} />}
 
       {activeProfile ? (
         <>
@@ -461,7 +505,7 @@ export function App(): React.JSX.Element {
                   onPlay={startVideo}
                   onAddToQueue={addToQueue}
                   onSaveToPlaylist={requestSaveToPlaylist}
-                  onDownload={requestDownload}
+                  onDownload={downloadHandler}
                 />
               ) : openChannelId ? (
                 <ChannelView
@@ -472,7 +516,7 @@ export function App(): React.JSX.Element {
                   onPlay={startVideo}
                   onAddToQueue={addToQueue}
                   onSaveToPlaylist={requestSaveToPlaylist}
-                  onDownload={requestDownload}
+                  onDownload={downloadHandler}
                   onOpenPlaylist={(pid) => setOpenPlaylistId(pid)}
                 />
               ) : activeNav === 'home' ? (
@@ -488,7 +532,7 @@ export function App(): React.JSX.Element {
                   onPlay={startVideo}
                   onAddToQueue={addToQueue}
                   onSaveToPlaylist={requestSaveToPlaylist}
-                  onDownload={requestDownload}
+                  onDownload={downloadHandler}
                   onPrefetch={(v) => void window.tubio.prefetchVideo(activeProfile.id, v.id)}
                   onSignIn={() => void handleStartSignIn()}
                   onOpenChannel={(cid) => setOpenChannelId(cid)}
@@ -504,7 +548,7 @@ export function App(): React.JSX.Element {
                   onPlay={startVideo}
                   onAddToQueue={addToQueue}
                   onSaveToPlaylist={requestSaveToPlaylist}
-                  onDownload={requestDownload}
+                  onDownload={downloadHandler}
                   onPrefetch={(v) => void window.tubio.prefetchVideo(activeProfile.id, v.id)}
                   onOpenChannel={(cid) => setOpenChannelId(cid)}
                   onOpenPlaylist={(pid) => setOpenPlaylistId(pid)}
@@ -524,7 +568,7 @@ export function App(): React.JSX.Element {
                   onStartRadio={(track) => void startMusicRadio(track)}
                   onAddToQueue={addToQueue}
                   onSaveToPlaylist={requestSaveToPlaylist}
-                  onDownload={(v) => requestDownload({ ...v, downloadKind: 'music' })}
+                  onDownload={IS_TV ? undefined : (v) => requestDownload({ ...v, downloadKind: 'music' })}
                   onOpenYouTubePlaylist={(pid) => setOpenPlaylistId(pid)}
                 />
               ) : activeNav === 'subscriptions' ? (
@@ -537,7 +581,7 @@ export function App(): React.JSX.Element {
                   onPlay={startVideo}
                   onAddToQueue={addToQueue}
                   onSaveToPlaylist={requestSaveToPlaylist}
-                  onDownload={requestDownload}
+                  onDownload={downloadHandler}
                   onPrefetch={(v) => void window.tubio.prefetchVideo(activeProfile.id, v.id)}
                 />
               ) : activeNav === 'history' ? (
@@ -550,7 +594,7 @@ export function App(): React.JSX.Element {
                   onPlay={startVideo}
                   onAddToQueue={addToQueue}
                   onSaveToPlaylist={requestSaveToPlaylist}
-                  onDownload={requestDownload}
+                  onDownload={downloadHandler}
                 />
               ) : activeNav === 'playlists' ? (
                 <PlaylistsView
@@ -577,7 +621,7 @@ export function App(): React.JSX.Element {
                   onPlay={startVideo}
                   onAddToQueue={addToQueue}
                   onSaveToPlaylist={requestSaveToPlaylist}
-                  onDownload={requestDownload}
+                  onDownload={downloadHandler}
                   onPrefetch={(v) => void window.tubio.prefetchVideo(activeProfile.id, v.id)}
                 />
               ) : (
@@ -634,7 +678,7 @@ export function App(): React.JSX.Element {
               }}
               onOpenSearchInPip={openSearchInPip}
               onExpandFromPip={() => setPlayerMode('full')}
-              onDownloadVideo={requestDownload}
+              onDownloadVideo={downloadHandler}
               onSaveToPlaylist={requestSaveToPlaylist}
               onOpenChannel={openChannelFromPlayer}
               onSelectVideo={(v) => setActiveVideo(v)}
@@ -662,7 +706,7 @@ export function App(): React.JSX.Element {
               onExpandFromPip={() => setPlayerMode('full')}
               onOpenArtist={openArtistFromMusicPlayer}
               onSaveToPlaylist={requestSaveToPlaylist}
-              onDownload={requestDownload}
+              onDownload={downloadHandler}
               onNotify={showToast}
               onAddVideoToQueue={addToQueue}
               onRemoveFromUserQueue={(videoId) =>
@@ -697,6 +741,7 @@ export function App(): React.JSX.Element {
 
       {activeProfile && (
         <>
+          {!IS_TV && (
           <DownloadDialog
             key={downloadTarget?.id ?? 'none'}
             profileId={activeProfile.id}
@@ -708,6 +753,7 @@ export function App(): React.JSX.Element {
               void handleUpdateSettings({ defaultDownloadQuality: preset, askDownloadQuality: false })
             }
           />
+          )}
 
           <PlaylistPickerDialog
             key={playlistTarget ? `pl-${playlistTarget.id}` : 'pl-none'}

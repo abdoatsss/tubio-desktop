@@ -11,19 +11,20 @@ function tvHtml(): Plugin {
   const proxyScript = readFileSync(resolve('src/tv/proxy-fetch.js'), 'utf8')
   return {
     name: 'tubio-tv-html',
-    transformIndexHtml(html) {
-      return (
+    transformIndexHtml: {
+      // Before Vite reads the entry script out of the page.
+      order: 'pre',
+      handler: (html) =>
         html
           // The page and the proxy share one loopback origin: no CSP needed for upstream hosts.
           .replace(/<meta\s+http-equiv="Content-Security-Policy"[\s\S]*?\/>/, '')
-          // Lay out at 1920 CSS px regardless of the TV's density.
+          // Lay out at 1280 CSS px whatever the TV's density: 1.5x the desktop scale, readable from the couch.
           .replace(
             /<meta name="viewport"[^>]*>/,
-            '<meta name="viewport" content="width=1920, initial-scale=1, user-scalable=no" />'
+            '<meta name="viewport" content="width=1280, user-scalable=no" />'
           )
-          .replace('src="/src/main.tsx"', 'src="/../tv/main.ts"')
+          .replace('src="/src/main.tsx"', 'src="../tv/main.ts"')
           .replace('<head>', `<head>\n    <script>${proxyScript}</script>`)
-      )
     }
   }
 }

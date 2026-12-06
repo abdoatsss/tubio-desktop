@@ -18,7 +18,8 @@
     "dist:mac": "npm run build && electron-builder --mac",
     "dist:win": "npm run build && electron-builder --win",
     "build:tv": "vite build --config vite.tv.config.ts",
-    "tv:apk": "npm run build:tv && cd tv/android && ./gradlew :app:assembleDebug"
+    "tv:apk": "npm run build:tv && cd tv/android && ./gradlew :app:assembleDebug",
+    "tv:dev": "npm run build:tv && node scripts/tv-dev-server.mjs"
   },
   "dependencies": {
     "@electron-toolkit/preload": "3.0.2",

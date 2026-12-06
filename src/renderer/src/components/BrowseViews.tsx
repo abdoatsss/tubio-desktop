@@ -60,7 +60,7 @@ export function HomeView({
   onPlay: (item: VideoCardItem) => void
   onAddToQueue?: (item: VideoCardItem) => void
   onSaveToPlaylist?: (item: VideoCardItem) => void
-  onDownload: (item: VideoCardItem) => void
+  onDownload?: (item: VideoCardItem) => void
   onPrefetch: (item: VideoCardItem) => void
   onSignIn: () => void
   onOpenChannel: (channelId: string) => void
@@ -194,7 +194,7 @@ export function SearchView({
   onPlay: (item: VideoCardItem) => void
   onAddToQueue?: (item: VideoCardItem) => void
   onSaveToPlaylist?: (item: VideoCardItem) => void
-  onDownload: (item: VideoCardItem) => void
+  onDownload?: (item: VideoCardItem) => void
   onPrefetch: (item: VideoCardItem) => void
   onOpenChannel: (channelId: string) => void
   onOpenPlaylist: (playlistId: string) => void
@@ -383,7 +383,7 @@ export function SectionsFeedView({
   onPlay: (item: VideoCardItem) => void
   onAddToQueue?: (item: VideoCardItem) => void
   onSaveToPlaylist?: (item: VideoCardItem) => void
-  onDownload: (item: VideoCardItem) => void
+  onDownload?: (item: VideoCardItem) => void
   onPrefetch: (item: VideoCardItem) => void
 }): React.JSX.Element {
   const [sections, setSections] = useState<HomeFeedSection[]>([])
@@ -568,7 +568,7 @@ export function GridVideosView({
   onPlay: (item: VideoCardItem) => void
   onAddToQueue?: (item: VideoCardItem) => void
   onSaveToPlaylist?: (item: VideoCardItem) => void
-  onDownload: (item: VideoCardItem) => void
+  onDownload?: (item: VideoCardItem) => void
 }): React.JSX.Element {
   const [videos, setVideos] = useState<VideoCardItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -947,7 +947,7 @@ export function ChannelView({
   onPlay: (item: VideoCardItem) => void
   onAddToQueue?: (item: VideoCardItem) => void
   onSaveToPlaylist?: (item: VideoCardItem) => void
-  onDownload: (item: VideoCardItem) => void
+  onDownload?: (item: VideoCardItem) => void
   onOpenPlaylist?: (playlistId: string) => void
 }): React.JSX.Element {
   const requestKey = `${profileId}:${channelId}`

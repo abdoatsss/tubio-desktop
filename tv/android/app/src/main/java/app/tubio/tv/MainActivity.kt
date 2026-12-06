@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
                 domStorageEnabled = true
                 databaseEnabled = true
                 mediaPlaybackRequiresUserGesture = false
-                // Lay the page out at its own width (1920 CSS px) instead of the TV's density-scaled 960.
+                // Honour the page's viewport width (1280 CSS px) instead of the TV's density-scaled width.
                 useWideViewPort = true
                 loadWithOverviewMode = true
                 setSupportZoom(false)

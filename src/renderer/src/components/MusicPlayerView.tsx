@@ -26,6 +26,7 @@ import type { MusicItem, MusicTrackContext, PlatformInfo, VideoCardItem } from '
 import { attachSabrPlayback, type SabrSessionHandle } from '../player/sabrPlayback'
 import { formatClock } from '../utils/formatClock'
 import { useMediaSession } from '../utils/mediaSession'
+import { IS_TV, focusTvDefault, onTvMediaKey, pushTvBackHandler } from '../utils/tvNavigation'
 import { PlayerView } from './PlayerView'
 import './MusicPlayerView.css'
 
@@ -47,7 +48,7 @@ interface MusicPlayerViewProps {
   onExpandFromPip?: () => void
   onOpenArtist?: (artistId: string) => void
   onSaveToPlaylist?: (video: VideoCardItem) => void
-  onDownload: (video: VideoCardItem) => void
+  onDownload?: (video: VideoCardItem) => void
   onAddVideoToQueue?: (video: VideoCardItem) => void
   onRemoveFromUserQueue?: (videoId: string) => void
   onClearUserQueue?: () => void
@@ -454,6 +455,46 @@ export function MusicPlayerView({
     else el.pause()
   }
 
+  // Remote: Back closes a menu, then the player; the media keys drive the song player.
+  const tvActionsRef = useRef({ togglePlay, playPrev, playNext, onBack, activePopover, setActivePopover })
+  // Runs after every render on purpose: it only stores the latest callbacks for the remote handlers below.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    tvActionsRef.current = { togglePlay, playPrev, playNext, onBack, activePopover, setActivePopover }
+  })
+  useEffect(() => {
+    if (!IS_TV || isPip || mode !== 'song') return undefined
+    // Start on play/pause so OK pauses straight away.
+    const initial = setTimeout(() => focusTvDefault(), 0)
+    const offBack = pushTvBackHandler(() => {
+      if (document.querySelector('dialog[open]')) return false
+      const a = tvActionsRef.current
+      if (a.activePopover) a.setActivePopover(null)
+      else a.onBack()
+      return true
+    })
+    const offMedia = onTvMediaKey((key) => {
+      const a = tvActionsRef.current
+      const el = audioRef.current
+      if (key === 'playpause') a.togglePlay()
+      else if (key === 'play') void el?.play().catch(() => undefined)
+      else if (key === 'pause' || key === 'stop') el?.pause()
+      else if (key === 'next') a.playNext(false)
+      else if (key === 'previous') a.playPrev()
+      else if (el && Number.isFinite(el.duration)) {
+        el.currentTime = Math.max(0, Math.min(el.duration, el.currentTime + (key === 'forward' ? 10 : -10)))
+      }
+    })
+    return () => {
+      clearTimeout(initial)
+      offBack()
+      offMedia()
+      setTimeout(() => {
+        if (!document.activeElement || document.activeElement === document.body) focusTvDefault()
+      }, 60)
+    }
+  }, [isPip, mode])
+
   useMediaSession({
     enabled: mode === 'song',
     title: track.title,
@@ -539,7 +580,7 @@ export function MusicPlayerView({
           onExpandFromPip={onExpandFromPip}
           onOpenChannel={onOpenArtist}
           onSaveToPlaylist={onSaveToPlaylist}
-          onDownloadVideo={(v) => onDownload(v)}
+          onDownloadVideo={onDownload}
           onSelectVideo={(v) => {
             modeSwitchTimeRef.current = 0
             setVideoStartSeconds(undefined)
@@ -747,15 +788,17 @@ export function MusicPlayerView({
             </button>
           )}
 
-          <button
-            type="button"
-            className="hero-circle-btn glass-surface"
-            aria-label="Download audio"
-            title="Download Audio & Album Cover"
-            onClick={() => onDownload({ ...musicItemToVideo(track), downloadKind: 'music' })}
-          >
-            <Download size={16} strokeWidth={2} />
-          </button>
+          {onDownload && (
+            <button
+              type="button"
+              className="hero-circle-btn glass-surface"
+              aria-label="Download audio"
+              title="Download Audio & Album Cover"
+              onClick={() => onDownload({ ...musicItemToVideo(track), downloadKind: 'music' })}
+            >
+              <Download size={16} strokeWidth={2} />
+            </button>
+          )}
         </div>
       </header>
 
@@ -826,6 +869,7 @@ export function MusicPlayerView({
             <button
               type="button"
               className="music-play-circle"
+              data-tv-autofocus="true"
               aria-label={playing ? 'Pause' : 'Play'}
               onClick={togglePlay}
             >

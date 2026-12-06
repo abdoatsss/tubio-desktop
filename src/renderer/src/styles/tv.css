@@ -1,0 +1,67 @@
+/*
+ * Tubio TV (Android TV build). Everything is scoped to html.tv-app, which only the TV build sets
+ * (utils/tvNavigation.ts), so desktop is unaffected.
+ */
+
+.tv-app,
+.tv-app * {
+  cursor: none !important;
+}
+
+/* Background blur is the most expensive effect on TV chips. Keep the glass look with solid translucent fills. */
+.tv-app * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.tv-app .glass-surface {
+  background: linear-gradient(160deg, rgba(48, 50, 58, 0.94) 0%, rgba(30, 31, 37, 0.94) 100%);
+}
+
+.tv-app .tv-sidebar-panel {
+  background: rgba(30, 31, 37, 0.9);
+}
+
+.tv-app .tv-sidebar:focus-within .tv-sidebar-panel {
+  background: rgba(34, 35, 42, 0.97);
+}
+
+.tv-app dialog::backdrop {
+  background: rgba(4, 5, 8, 0.88);
+}
+
+/* Focus must read from the couch: a bolder ring, and cards lift further. */
+.tv-app :focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+
+.tv-app .media-card:focus-visible {
+  outline: none;
+  transform: scale(1.07);
+}
+
+.tv-app .media-card:focus-visible .media-card-thumb-wrap {
+  border-color: #fff;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+}
+
+/* Keep the focused element clear of the screen edges when it scrolls into view. */
+.tv-app :focus {
+  scroll-margin: 110px 80px;
+}
+
+/* Mouse-only affordances. */
+/* Per-item shortcuts (queue, radio, save) stay in the players, where the remote reaches them. */
+.tv-app .media-card-actions,
+.tv-app .media-row-arrows,
+.tv-app .hero-arrow,
+.tv-app .music-quick-actions,
+.tv-app .music-track-actions {
+  display: none !important;
+}
+
+/* Rows snap focused cards beside the sidebar rail, not under it. */
+.tv-app .media-row-track {
+  scroll-padding-inline: var(--page-x);
+}

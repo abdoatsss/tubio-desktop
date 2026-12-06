@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { getStrings } from '@shared/i18n'
 import type { AppLocale, DownloadJob, NavSectionId, PlatformInfo, Profile } from '@shared/types'
+import { IS_TV } from '../utils/tvNavigation'
 import './Sidebar.css'
 
 interface SidebarProps {
@@ -101,19 +102,21 @@ export function Sidebar({
             label={s.playlists}
             onClick={() => onSelectNav('playlists')}
           />
-          <Item
-            active={activeNav === 'downloads'}
-            icon={
-              active.length > 0 ? (
-                <ProgressRing value={progress} />
-              ) : (
-                <Download size={17} />
-              )
-            }
-            label={s.downloads}
-            trailing={active.length > 0 ? `${Math.round(progress * 100)}%` : undefined}
-            onClick={() => onSelectNav('downloads')}
-          />
+          {!IS_TV && (
+            <Item
+              active={activeNav === 'downloads'}
+              icon={
+                active.length > 0 ? (
+                  <ProgressRing value={progress} />
+                ) : (
+                  <Download size={17} />
+                )
+              }
+              label={s.downloads}
+              trailing={active.length > 0 ? `${Math.round(progress * 100)}%` : undefined}
+              onClick={() => onSelectNav('downloads')}
+            />
+          )}
 
           <div className="tv-side-group">{s.exploreGroup}</div>
           <Item

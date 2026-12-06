@@ -1,5 +1,6 @@
 import { FolderOpen, LogOut, UserPlus } from 'lucide-react'
 import type { AppSettings, Profile } from '@shared/types'
+import { IS_TV } from '../utils/tvNavigation'
 import './SettingsView.css'
 
 interface SettingsViewProps {
@@ -59,6 +60,7 @@ export function SettingsView({
             </select>
           </div>
 
+          {!IS_TV && (
           <div className="settings-row">
             <div>
               <div className="settings-label">TV Mode</div>
@@ -70,6 +72,7 @@ export function SettingsView({
               onChange={(e) => onUpdate({ tvMode: e.target.checked })}
             />
           </div>
+          )}
         </section>
 
         <section className="settings-group glass-surface">
@@ -105,6 +108,7 @@ export function SettingsView({
           </div>
         </section>
 
+        {!IS_TV && (
         <section className="settings-group glass-surface">
           <h2 className="settings-group-title">Downloads</h2>
 
@@ -207,6 +211,7 @@ export function SettingsView({
             </select>
           </div>
         </section>
+        )}
 
         <section className="settings-group glass-surface">
           <h2 className="settings-group-title">Account</h2>

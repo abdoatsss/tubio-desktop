@@ -8,7 +8,7 @@ interface AppleTvHeroProps {
   activeIndex: number
   onChangeIndex: (next: number) => void
   onPlay: (item: VideoCardItem) => void
-  onDownload: (item: VideoCardItem) => void
+  onDownload?: (item: VideoCardItem) => void
   onSaveToPlaylist?: (item: VideoCardItem) => void
   onOpenChannel?: (channelId: string) => void
 }
@@ -94,6 +94,7 @@ export function AppleTvHero({
           <button
             type="button"
             className="hero-play-pill"
+            data-tv-autofocus="true"
             onClick={() => onPlay(item)}
           >
             <Play size={16} fill="currentColor" strokeWidth={0} />
@@ -112,19 +113,21 @@ export function AppleTvHero({
             </button>
           )}
 
-          <button
-            type="button"
-            className="hero-circle-btn glass-surface"
-            aria-label="Download video"
-            onClick={() => onDownload(item)}
-          >
-            <Download size={17} strokeWidth={2} />
-          </button>
+          {onDownload && (
+            <button
+              type="button"
+              className="hero-circle-btn glass-surface"
+              aria-label="Download video"
+              onClick={() => onDownload(item)}
+            >
+              <Download size={17} strokeWidth={2} />
+            </button>
+          )}
         </div>
       </div>
 
       {items.length > 1 && (
-        <div className="hero-dots" role="tablist" aria-label="Featured slides">
+        <div className="hero-dots" role="tablist" aria-label="Featured slides" data-tv-skip="true">
           {items.slice(0, 8).map((slide, idx) => (
             <button
               key={slide.id}

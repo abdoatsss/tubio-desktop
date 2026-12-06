@@ -39,6 +39,7 @@ import { botguardService } from '../player/BotguardService'
 import { attachSabrPlayback, type SabrSessionHandle } from '../player/sabrPlayback'
 import { formatClock } from '../utils/formatClock'
 import { useMediaSession } from '../utils/mediaSession'
+import { IS_TV, focusTvDefault, focusTvElement, onTvMediaKey, pushTvKeyOwner } from '../utils/tvNavigation'
 import './PlayerView.css'
 
 type ActivePopover = 'audio' | 'subtitles' | 'speed' | 'quality' | null
@@ -615,6 +616,75 @@ export function PlayerView({
   const chromeActive =
     controlsVisible || !playing || Boolean(activePopover) || Boolean(activeTab) || loading
   const isMac = platformInfo.platform === 'darwin'
+
+  // Remote control (TV). With the controls hidden, Left/Right seek and any other direction or OK brings the
+  // controls back on the play button; with them showing, the D-pad moves between buttons (spatial navigation),
+  // Left/Right on the timeline seek, and Back hides the controls before it leaves the player.
+  const tvStateRef = useRef({ chromeActive, playing, activePopover, activeTab, seekBy, togglePlay, showControlsTemporarily })
+  // Runs after every render on purpose: the remote handlers read the latest state from it.
+  useEffect(() => {
+    tvStateRef.current = { chromeActive, playing, activePopover, activeTab, seekBy, togglePlay, showControlsTemporarily }
+  })
+  useEffect(() => {
+    if (!IS_TV || isPip) return undefined
+    const focusIn = (selector: string): void => {
+      const el = stageRef.current?.querySelector<HTMLElement>(selector)
+      if (el) focusTvElement(el)
+    }
+    // Start on the play button so OK pauses straight away.
+    const initial = setTimeout(() => focusIn('.player-play-btn'), 0)
+    const offKeys = pushTvKeyOwner((e) => {
+      if (document.querySelector('dialog[open]')) return false
+      const s = tvStateRef.current
+      const horizontal = e.key === 'ArrowLeft' || e.key === 'ArrowRight'
+      const step = e.key === 'ArrowLeft' ? -10 : 10
+      if (!s.chromeActive) {
+        if (horizontal) {
+          s.seekBy(step)
+          s.showControlsTemporarily()
+          focusIn('.player-progress-track')
+          return true
+        }
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Enter') {
+          s.showControlsTemporarily()
+          focusIn('.player-play-btn')
+          return true
+        }
+        return false
+      }
+      if (e.key === 'Escape' && s.playing && !s.activePopover && !s.activeTab) {
+        setControlsVisible(false)
+        return true
+      }
+      s.showControlsTemporarily()
+      if (horizontal && document.activeElement === progressRef.current) {
+        s.seekBy(step)
+        return true
+      }
+      return false
+    })
+    const offMedia = onTvMediaKey((key) => {
+      const s = tvStateRef.current
+      const el = videoRef.current
+      if (!el) return
+      if (key === 'playpause') s.togglePlay()
+      else if (key === 'play') void el.play().catch(() => undefined)
+      else if (key === 'pause' || key === 'stop') el.pause()
+      else if (key === 'forward') s.seekBy(10)
+      else if (key === 'rewind') s.seekBy(-10)
+      else return
+      s.showControlsTemporarily()
+    })
+    return () => {
+      clearTimeout(initial)
+      offKeys()
+      offMedia()
+      // Leaving the player: give focus back to the screen underneath.
+      setTimeout(() => {
+        if (!document.activeElement || document.activeElement === document.body) focusTvDefault()
+      }, 60)
+    }
+  }, [isPip])
 
   return (
     <div

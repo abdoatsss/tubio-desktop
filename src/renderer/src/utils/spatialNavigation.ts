@@ -25,9 +25,20 @@ export function findSpatialCandidate(
   const all = Array.from(container.querySelectorAll<HTMLElement>(selector)).filter(
     (el) => el !== current && isElementVisible(el)
   )
+  return pickSpatialCandidate(current.getBoundingClientRect(), all, direction)
+}
+
+/**
+ * Picks the best candidate in `direction` from `current` (a rect), using live geometry: items overlapping on the
+ * perpendicular axis win by distance; otherwise distance is weighed against perpendicular offset.
+ */
+export function pickSpatialCandidate(
+  cur: DOMRect,
+  all: HTMLElement[],
+  direction: NavDirection
+): HTMLElement | null {
   if (all.length === 0) return null
 
-  const cur = current.getBoundingClientRect()
   const curCx = cur.left + cur.width / 2
   const curCy = cur.top + cur.height / 2
 

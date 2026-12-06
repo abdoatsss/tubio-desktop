@@ -1,6 +1,22 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
 }
+
+// Release key: the same private Tubio key as the SmartTube-based app, so 2.0 installs as an update over 1.0.x.
+// From tv/android/keystore.properties (gitignored; storeFile relative to tv/android) or TUBIO_* environment
+// variables (CI secrets), like the old app.
+val keystoreProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+fun releaseValue(env: String, prop: String): String? = System.getenv(env) ?: keystoreProps.getProperty(prop)
+val releaseStoreFile = releaseValue("TUBIO_KEYSTORE_FILE", "storeFile")
+val releaseStorePassword = releaseValue("TUBIO_KEYSTORE_PASSWORD", "storePassword")
+val releaseKeyAlias = releaseValue("TUBIO_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = releaseValue("TUBIO_KEY_PASSWORD", "keyPassword")
+val hasReleaseKey = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
 
 android {
     namespace = "app.tubio.tv"
@@ -15,6 +31,17 @@ android {
         versionName = "2.0.0"
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // Installs next to the current Tubio instead of clashing with its signature.
@@ -23,6 +50,7 @@ android {
         }
         release {
             isMinifyEnabled = false
+            if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
         }
     }
 

@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><b>A calm, cinematic YouTube client for macOS and Windows.</b></p>
+<p align="center"><b>A calm, cinematic YouTube client for macOS, Windows and Android TV.</b></p>
 
 <p align="center">
   🤍 <b>Enjoying Tubio Desktop? <a href="https://buymeacoffee.com/abdoatsss">Support my work on Buy Me a Coffee</a></b> 🤍<br>
@@ -40,6 +40,30 @@ Download directly or browse all files on [Releases](https://github.com/abdoatsss
 |---|---|---|
 | macOS (Apple Silicon) | [Tubio-mac-arm64.dmg](https://github.com/abdoatsss/tubio-desktop/releases/latest/download/Tubio-mac-arm64.dmg) | Ad-hoc signed when built without an Apple Developer ID (if Gatekeeper warns, right-click **Open** or allow in **System Settings › Privacy & Security**) |
 | Windows (x64 / ARM64) | [Tubio-win-x64-setup.exe](https://github.com/abdoatsss/tubio-desktop/releases/latest/download/Tubio-win-x64-setup.exe) | NSIS installer with bundled `ffmpeg.exe` |
+
+## Android TV
+
+The same interface, built for the couch. The Android TV app runs the desktop frontend in a full-screen WebView with a small Kotlin host around it: a local proxy for YouTube traffic, SQLite storage and Android Keystore token encryption. Everything is driven by the remote: arrow-key focus across shelves and the sidebar, OK to play, hold OK for item actions (add to queue, save to playlist, start radio), Back steps out, and media keys work in the player. It includes the full Tubio Music mode; downloads are left out on TV.
+
+<table>
+  <tr>
+    <td width="50%"><img src="screenshots/tv-player.jpg" alt="Tubio on Android TV: video player"></td>
+    <td width="50%"><img src="screenshots/tv-music-player.jpg" alt="Tubio on Android TV: music player"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="screenshots/tv-search.jpg" alt="Tubio on Android TV: search"></td>
+    <td width="50%"><img src="screenshots/tv-music.jpg" alt="Tubio on Android TV: Tubio Music"></td>
+  </tr>
+</table>
+
+Build and install (needs JDK 21 and the Android SDK; set `sdk.dir` in `tv/android/local.properties`):
+
+```bash
+npm run tv:apk     # builds the web bundle and a debug APK
+adb install -r tv/android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+`npm run tv:dev` runs the TV build in a desktop browser at `http://127.0.0.1:47700` with a Node stand-in for the Android host (Backspace acts as the remote's Back button). Release builds are signed when `tv/android/keystore.properties` (or the `TUBIO_KEYSTORE_*` environment variables) is present.
 
 ## Build from Source
 
@@ -76,6 +100,7 @@ GitHub Actions automates builds and releases in [`.github/workflows/build.yml`](
 
 - [Tubio](https://github.com/abdoatsss/tubio) — sibling Android TV client.
 - [youtubei.js](https://github.com/LuanRT/YouTube.js), [googlevideo](https://github.com/LuanRT/googlevideo), [bgutils-js](https://github.com/LuanRT/BgUtils), [Shaka Player](https://github.com/shaka-project/shaka-player), and [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static).
+- convx — for the inspiration.
 
 ## License
 
